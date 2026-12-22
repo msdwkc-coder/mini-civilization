@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Civilization 2D</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Top HUD Bar -->
+    <header id="top-hud" class="hud-panel hidden">
+      <div class="hud-group hud-resources">
+        <div class="stat-pill" title="Gold Treasury (Income per turn)">
+          <span class="stat-icon">🪙</span>
+          <span id="stat-gold">0</span>
+          <span id="stat-gold-rate" class="stat-rate">+0</span>
+        </div>
+        <div class="stat-pill" title="Food Surplus (Grows your cities)">
+          <span class="stat-icon">🌾</span>
+          <span id="stat-food-rate">+0</span>
+        </div>
+        <div class="stat-pill" title="Production (Builds units and structures)">
+          <span class="stat-icon">⚒️</span>
+          <span id="stat-prod-rate">+0</span>
+        </div>
+        <div class="stat-pill" title="Science Progress">
+          <span class="stat-icon">🔬</span>
+          <span id="stat-sci-rate">+0</span>
+        </div>
+        <div class="stat-pill" title="Cities Controlled">
+          <span class="stat-icon">🏛️</span>
+          <span id="stat-cities">0</span>
+        </div>
+      </div>
+
+      <div class="hud-group hud-center">
+        <button id="btn-tech" class="hud-btn" title="Open Technology Tree (T)">
+          <span id="tech-btn-label">📜 Research</span>
+          <div class="mini-progress">
+            <div id="tech-progress-fill" class="mini-progress-fill"></div>
+          </div>
+        </button>
+      </div>
+
+      <div class="hud-group hud-right">
+        <div class="turn-badge">
+          <span class="turn-label">TURN</span>
+          <span id="stat-turn">1</span>
+        </div>
+        <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
+        <button id="btn-help" class="icon-btn" title="Controls & Help (H)">?</button>
+        <button id="btn-restart" class="icon-btn" title="New Map">↻</button>
+      </div>
+    </header>
+
+    <!-- Notification Toast -->
+    <div id="toast-container"></div>
+
+    <!-- Bottom Left: Selection Panel -->
+    <aside id="selection-panel" class="hud-panel hidden">
+      <div class="panel-header">
+        <div>
+          <div id="sel-title" class="panel-title">Tile</div>
+          <div id="sel-subtitle" class="panel-subtitle">Grassland</div>
+        </div>
+        <button id="btn-close-sel" class="close-btn" title="Deselect (Esc)">×</button>
+      </div>
+      <div id="sel-body" class="panel-body"></div>
+      <div id="sel-actions" class="panel-actions"></div>
+    </aside>
+
+    <!-- Bottom Right: Minimap & End Turn -->
+    <div id="bottom-right" class="hidden">
+      <div class="minimap-frame hud-panel">
+        <canvas id="minimap-canvas" width="180" height="120"></canvas>
+      </div>
+      <button id="btn-end-turn" class="end-turn-btn">
+        <span>END TURN</span>
+        <small id="end-turn-hint">Space / Enter</small>
+      </button>
+    </div>
+
+    <!-- Tech Modal -->
+    <div id="tech-modal" class="modal-backdrop hidden">
+      <div class="modal-card hud-panel">
+        <div class="modal-header">
+          <h2>📜 Technology Tree</h2>
+          <button id="btn-close-tech" class="close-btn">×</button>
+        </div>
+        <p class="modal-desc">Choose a technology to research. Science is generated every turn by your cities and capital.</p>
+        <div id="tech-list" class="tech-grid"></div>
+      </div>
+    </div>
+
+    <!-- Help Modal -->
+    <div id="help-modal" class="modal-backdrop hidden">
+      <div class="modal-card hud-panel">
+        <div class="modal-header">
+          <h2>🧭 How to Play</h2>
+          <button id="btn-close-help" class="close-btn">×</button>
+        </div>
+        <div class="help-content">
+          <p><strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire's capital — or reach <strong>200 Empire Score</strong> first.</p>
+          <ul>
+            <li><strong>Left Click:</strong> Select a unit, city, or tile. Click a highlighted green tile to move, or a red tile to attack.</li>
+            <li><strong>Right Click / Esc:</strong> Deselect current selection.</li>
+            <li><strong>Pan Camera:</strong> Drag with mouse, use <code>WASD</code> / Arrow keys, or click the minimap.</li>
+            <li><strong>Zoom:</strong> Mouse wheel.</li>
+            <li><strong>End Turn:</strong> Press <code>Space</code> or <code>Enter</code>, or click <strong>END TURN</strong>.</li>
+            <li><strong>Settler:</strong> Moves to open land and founds a new city (button or <code>F</code>).</li>
+            <li><strong>Builder:</strong> Improves owned tiles with Farms, Mines, or Lumber Mills.</li>
+            <li><strong>City:</strong> Click a city to train units, construct buildings, and track growth.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="modal-backdrop">
+      <div class="start-card hud-panel">
+        <div class="start-emblem">🏛️</div>
+        <h1>Mini Civilization</h1>
+        <p class="start-tagline">Build cities, harvest the land, unlock technologies, and lead your empire across a living 2D world.</p>
+        <div class="start-options">
+          <label class="option-row">
+            <span>Map Size</span>
+            <select id="opt-map-size">
+              <option value="small">Small (22 × 14)</option>
+              <option value="medium" selected>Medium (28 × 18)</option>
+              <option value="large">Large (36 × 22)</option>
+            </select>
+          </label>
+          <label class="option-row">
+            <span>Rival Difficulty</span>
+            <select id="opt-difficulty">
+              <option value="easy">Easy</option>
+              <option value="normal" selected>Normal</option>
+              <option value="hard">Hard</option>
+            </select>
+          </label>
+        </div>
+        <button id="btn-start" class="primary-btn">Start New Empire</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameover-overlay" class="modal-backdrop hidden">
+      <div class="start-card hud-panel">
+        <div id="go-emblem" class="start-emblem">👑</div>
+        <h1 id="go-title">Victory!</h1>
+        <p id="go-reason" class="start-tagline">Your empire stands the test of time.</p>
+        <div id="go-stats" class="go-stats"></div>
+        <button id="btn-play-again" class="primary-btn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (classic order so opening index.html directly works without CORS issues) -->
+  <script src="js/constants.js"></script>
+  <script src="js/map.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

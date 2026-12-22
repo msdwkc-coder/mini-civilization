@@ -1,0 +1,526 @@
+window.MiniCiv = window.MiniCiv || {};
+
+(function () {
+  const $ = id => document.getElementById(id);
+
+  const canvas = $('game-canvas');
+  const minimap = $('minimap-canvas');
+  const game = new MiniCiv.Game();
+  const renderer = new MiniCiv.Renderer(canvas, minimap);
+
+  let started = false;
+  let lastTime = performance.now();
+  const keys = new Set();
+
+  // Pointer / camera drag state
+  let dragging = false;
+  let dragMoved = false;
+  let dragStart = { x: 0, y: 0 };
+  let camStart = { x: 0, y: 0 };
+  let miniDragging = false;
+  let readyCycleIdx = 0;
+
+  // UI hooks
+  game.onToast = msg => showToast(msg);
+  game.onUIUpdate = () => updateUI();
+
+  function showToast(msg) {
+    const container = $('toast-container');
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.transition = 'opacity 0.35s';
+      el.style.opacity = '0';
+      setTimeout(() => el.remove(), 350);
+    }, 2600);
+  }
+
+  function clampCamera() {
+    const ts = MiniCiv.TILE_SIZE;
+    const maxW = game.width * ts;
+    const maxH = game.height * ts;
+    game.cam.x = Math.max(0, Math.min(maxW, game.cam.x));
+    game.cam.y = Math.max(0, Math.min(maxH, game.cam.y));
+  }
+
+  function centerOnTile(x, y) {
+    game.cam.x = (x + 0.5) * MiniCiv.TILE_SIZE;
+    game.cam.y = (y + 0.5) * MiniCiv.TILE_SIZE;
+    clampCamera();
+  }
+
+  function updateUI() {
+    if (!started) return;
+
+    const p = game.factions.player;
+    const rates = game.getFactionRates('player');
+    const pCities = game.cities.filter(c => c.owner === 'player');
+
+    $('stat-gold').textContent = Math.floor(p.gold);
+    const goldRateEl = $('stat-gold-rate');
+    goldRateEl.textContent = (rates.gold >= 0 ? '+' : '') + rates.gold;
+    goldRateEl.classList.toggle('negative', rates.gold < 0);
+
+    $('stat-food-rate').textContent = '+' + rates.food;
+    $('stat-prod-rate').textContent = '+' + rates.prod;
+    $('stat-sci-rate').textContent = '+' + rates.sci;
+    $('stat-cities').textContent = pCities.length;
+    $('stat-turn').textContent = game.turn;
+
+    // Tech button
+    if (p.currentTech) {
+      const t = MiniCiv.TECH_MAP[p.currentTech];
+      const turnsLeft = rates.sci > 0 ? Math.max(1, Math.ceil((t.cost - p.techProgress) / rates.sci)) : '∞';
+      $('tech-btn-label').textContent = `${t.icon} ${t.name} (${turnsLeft}t)`;
+      $('tech-progress-fill').style.width = `${Math.min(100, (p.techProgress / t.cost) * 100)}%`;
+    } else {
+      $('tech-btn-label').textContent = p.techs.size === MiniCiv.TECHS.length
+        ? '✅ All Techs Learned'
+        : '📜 Choose Tech';
+      $('tech-progress-fill').style.width = p.techs.size === MiniCiv.TECHS.length ? '100%' : '0%';
+    }
+
+    // End turn pulse when no player units have actions left
+    const anyReady = game.hasReadyPlayerUnit();
+    $('btn-end-turn').classList.toggle('pulse', !anyReady && game.phase === 'playing');
+    $('end-turn-hint').textContent = anyReady ? 'Units ready (Tab)' : 'Space / Enter';
+
+    renderSelectionPanel();
+    if (!$('tech-modal').classList.contains('hidden')) {
+      renderTechModal();
+    }
+
+    // Game over screen
+    if (game.phase !== 'playing') {
+      $('gameover-overlay').classList.remove('hidden');
+      const win = game.phase === 'victory';
+      $('go-emblem').textContent = win ? '👑' : '💀';
+      $('go-title').textContent = win ? 'Victory!' : 'Defeat';
+      $('go-reason').textContent = game.winReason;
+      $('go-stats').innerHTML = `
+        <div class="kv-item"><span class="kv-label">Turns</span><span class="kv-value">${game.turn}</span></div>
+        <div class="kv-item"><span class="kv-label">Empire Score</span><span class="kv-value">${game.getFactionScore('player')}</span></div>
+        <div class="kv-item"><span class="kv-label">Cities</span><span class="kv-value">${pCities.length}</span></div>
+        <div class="kv-item"><span class="kv-label">Techs</span><span class="kv-value">${p.techs.size}/${MiniCiv.TECHS.length}</span></div>
+      `;
+    } else {
+      $('gameover-overlay').classList.add('hidden');
+    }
+  }
+
+  function renderSelectionPanel() {
+    const panel = $('selection-panel');
+    if (!game.selectedTile) {
+      panel.classList.add('hidden');
+      return;
+    }
+
+    const tile = game.getTile(game.selectedTile.x, game.selectedTile.y);
+    if (!tile || !tile.explored.player) {
+      panel.classList.add('hidden');
+      return;
+    }
+
+    panel.classList.remove('hidden');
+    const body = $('sel-body');
+    const actions = $('sel-actions');
+    body.innerHTML = '';
+    actions.innerHTML = '';
+
+    const unit = game.selectedUnitId ? game.getUnit(game.selectedUnitId) : null;
+    const city = game.selectedCityId ? game.getCity(game.selectedCityId) : null;
+
+    if (unit && (!city || game.selectedUnitId)) {
+      const def = MiniCiv.UNITS[unit.type];
+      const fac = MiniCiv.FACTIONS[unit.owner];
+      $('sel-title').textContent = `${def.icon} ${def.name}`;
+      $('sel-subtitle').textContent = `${fac.name} · (${unit.x}, ${unit.y})`;
+
+      const hpPct = Math.round((unit.hp / unit.maxHp) * 100);
+      body.innerHTML = `
+        <div class="bar-wrap">
+          <div class="bar-top"><span>Health</span><span>${unit.hp} / ${unit.maxHp}</span></div>
+          <div class="bar-track"><div class="bar-fill hp" style="width:${hpPct}%"></div></div>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">Attack</span><span class="kv-value">${def.atk}</span></div>
+          <div class="kv-item"><span class="kv-label">Defense</span><span class="kv-value">${def.def}</span></div>
+          <div class="kv-item"><span class="kv-label">Moves</span><span class="kv-value">${unit.moves} / ${unit.maxMoves}</span></div>
+          <div class="kv-item"><span class="kv-label">Range</span><span class="kv-value">${def.range}</span></div>
+        </div>
+        <div style="font-size:12px;color:#b8b1a3;">${def.desc}</div>
+      `;
+
+      if (unit.owner === 'player') {
+        if (def.canSettle) {
+          const ok = game.canFoundCityAt(unit.x, unit.y, 'player');
+          const btn = makeActionBtn('🏛️ Found City', ok ? 'Press F' : 'Invalid spot', !ok, () => {
+            game.settleWithSelectedUnit();
+          });
+          actions.appendChild(btn);
+        }
+
+        if (def.canImprove) {
+          const label = document.createElement('div');
+          label.className = 'section-label';
+          label.textContent = `Improvements (${unit.charges} charges left)`;
+          actions.appendChild(label);
+
+          Object.values(MiniCiv.IMPROVEMENTS).forEach(imp => {
+            const techOk = !imp.tech || game.factions.player.techs.has(imp.tech);
+            if (!techOk) return;
+            const terOk = imp.terrains.includes(tile.terrain);
+            const ownOk = tile.owner === 'player';
+            const freeOk = !tile.cityId && tile.improvement !== imp.id;
+            const goldOk = game.factions.player.gold >= imp.costGold;
+            const canBuild = unit.moves > 0 && terOk && ownOk && freeOk && goldOk;
+            let meta = `${imp.costGold}🪙`;
+            if (!ownOk) meta = 'Own land only';
+            else if (!terOk) meta = imp.terrains.join('/');
+            else if (!goldOk) meta = `Need ${imp.costGold}🪙`;
+            const btn = makeActionBtn(`${imp.icon} ${imp.name}`, meta, !canBuild, () => {
+              game.buildImprovementWithSelected(imp.id);
+            });
+            actions.appendChild(btn);
+          });
+        }
+
+        if (city && city.owner === 'player') {
+          actions.appendChild(makeActionBtn(`🏛️ Manage ${city.name}`, 'City view', false, () => {
+            game.selectedUnitId = null;
+            game.selectedCityId = city.id;
+            game.reachable.clear();
+            game.attackTargets.clear();
+            updateUI();
+          }));
+        }
+      }
+      return;
+    }
+
+    if (city) {
+      const fac = MiniCiv.FACTIONS[city.owner];
+      const y = game.getCityYields(city);
+      $('sel-title').textContent = `${city.isCapital ? '★ ' : '🏛️ '}${city.name}`;
+      $('sel-subtitle').textContent = `${fac.name} · Pop ${city.pop}`;
+
+      const hpPct = Math.round((city.hp / city.maxHp) * 100);
+      const foodPct = Math.min(100, Math.round((city.food / city.foodNeed) * 100));
+
+      let prodHtml = `<div style="font-size:12px;color:#b8b1a3;">Idle — choose something to build below.</div>`;
+      if (city.producing) {
+        const item = city.producing;
+        const obj = item.kind === 'unit' ? MiniCiv.UNITS[item.id] : MiniCiv.BUILDINGS[item.id];
+        const cost = obj.costProd;
+        const pct = Math.min(100, Math.round((item.progress / cost) * 100));
+        const turnsLeft = Math.max(1, Math.ceil((cost - item.progress) / Math.max(1, y.prod)));
+        prodHtml = `
+          <div class="bar-wrap">
+            <div class="bar-top"><span>Building: ${obj.icon} ${obj.name}</span><span>${turnsLeft}t</span></div>
+            <div class="bar-track"><div class="bar-fill prod" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }
+
+      body.innerHTML = `
+        <div class="bar-wrap">
+          <div class="bar-top"><span>City HP</span><span>${city.hp} / ${city.maxHp}</span></div>
+          <div class="bar-track"><div class="bar-fill hp" style="width:${hpPct}%"></div></div>
+        </div>
+        <div class="bar-wrap">
+          <div class="bar-top"><span>Growth</span><span>${city.food} / ${city.foodNeed}</span></div>
+          <div class="bar-track"><div class="bar-fill food" style="width:${foodPct}%"></div></div>
+        </div>
+        <div class="kv-grid">
+          <div class="kv-item"><span class="kv-label">🌾 Food</span><span class="kv-value">+${y.food}</span></div>
+          <div class="kv-item"><span class="kv-label">⚒️ Prod</span><span class="kv-value">+${y.prod}</span></div>
+          <div class="kv-item"><span class="kv-label">🪙 Gold</span><span class="kv-value">+${y.gold}</span></div>
+          <div class="kv-item"><span class="kv-label">🔬 Science</span><span class="kv-value">+${y.sci}</span></div>
+        </div>
+        ${city.owner === 'player' ? prodHtml : ''}
+      `;
+
+      if (city.owner === 'player') {
+        const uLabel = document.createElement('div');
+        uLabel.className = 'section-label';
+        uLabel.textContent = 'Train Units (Production)';
+        actions.appendChild(uLabel);
+
+        Object.values(MiniCiv.UNITS).forEach(u => {
+          if (u.tech && !game.factions.player.techs.has(u.tech)) return;
+          const isCur = city.producing && city.producing.kind === 'unit' && city.producing.id === u.id;
+          const turns = Math.max(1, Math.ceil(u.costProd / Math.max(1, y.prod)));
+          const btn = makeActionBtn(`${u.icon} ${u.name}`, `${turns}t · Buy ${u.costGold}🪙`, false, () => {
+            game.setCityProduction(city.id, 'unit', u.id);
+          });
+          if (isCur) btn.classList.add('active');
+          actions.appendChild(btn);
+
+          // Quick buy option
+          if (game.factions.player.gold >= u.costGold) {
+            const buyBtn = makeActionBtn(`  ↳ Recruit ${u.name} Now`, `-${u.costGold}🪙`, false, () => {
+              game.buyUnitInCity(city.id, u.id);
+            });
+            buyBtn.style.padding = '5px 10px';
+            buyBtn.style.fontSize = '11px';
+            actions.appendChild(buyBtn);
+          }
+        });
+
+        const availBuildings = Object.values(MiniCiv.BUILDINGS).filter(b =>
+          !city.buildings.has(b.id) && (!b.tech || game.factions.player.techs.has(b.tech))
+        );
+        if (availBuildings.length) {
+          const bLabel = document.createElement('div');
+          bLabel.className = 'section-label';
+          bLabel.textContent = 'Buildings';
+          actions.appendChild(bLabel);
+
+          availBuildings.forEach(b => {
+            const isCur = city.producing && city.producing.kind === 'building' && city.producing.id === b.id;
+            const turns = Math.max(1, Math.ceil(b.costProd / Math.max(1, y.prod)));
+            const btn = makeActionBtn(`${b.icon} ${b.name}`, `${turns}t`, false, () => {
+              game.setCityProduction(city.id, 'building', b.id);
+            });
+            btn.title = b.desc;
+            if (isCur) btn.classList.add('active');
+            actions.appendChild(btn);
+          });
+        }
+      }
+      return;
+    }
+
+    // Plain tile info
+    const ter = MiniCiv.TERRAIN[tile.terrain];
+    const y = MiniCiv.getTileYield(tile, game.factions.player.techs);
+    $('sel-title').textContent = ter.name;
+    $('sel-subtitle').textContent = `${tile.owner ? MiniCiv.FACTIONS[tile.owner].name : 'Unclaimed'} · (${tile.x}, ${tile.y})`;
+
+    const extra = [];
+    if (tile.resource) extra.push(`${MiniCiv.RESOURCES[tile.resource].icon} ${MiniCiv.RESOURCES[tile.resource].name}`);
+    if (tile.improvement) extra.push(`${MiniCiv.IMPROVEMENTS[tile.improvement].icon} ${MiniCiv.IMPROVEMENTS[tile.improvement].name}`);
+
+    body.innerHTML = `
+      <div class="kv-grid">
+        <div class="kv-item"><span class="kv-label">🌾 Food</span><span class="kv-value">${y.food}</span></div>
+        <div class="kv-item"><span class="kv-label">⚒️ Prod</span><span class="kv-value">${y.prod}</span></div>
+        <div class="kv-item"><span class="kv-label">🪙 Gold</span><span class="kv-value">${y.gold}</span></div>
+        <div class="kv-item"><span class="kv-label">🛡️ Defense</span><span class="kv-value">+${ter.defense}%</span></div>
+      </div>
+      ${extra.length ? `<div style="font-size:12px;color:#f0c45c;">${extra.join(' · ')}</div>` : ''}
+    `;
+  }
+
+  function makeActionBtn(label, meta, disabled, onClick) {
+    const btn = document.createElement('button');
+    btn.className = 'action-btn';
+    btn.disabled = disabled;
+    btn.innerHTML = `<span>${label}</span><span class="action-meta">${meta}</span>`;
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  function renderTechModal() {
+    const list = $('tech-list');
+    list.innerHTML = '';
+    const p = game.factions.player;
+
+    MiniCiv.TECHS.forEach(t => {
+      const done = p.techs.has(t.id);
+      const active = p.currentTech === t.id;
+      const unlocked = t.req.every(r => p.techs.has(r));
+
+      const card = document.createElement('div');
+      card.className = 'tech-card' + (done ? ' done' : '') + (active ? ' active' : '') + (!unlocked && !done ? ' locked' : '');
+      const status = done
+        ? '✅ Researched'
+        : (active ? `⏳ ${p.techProgress}/${t.cost} Science` : (unlocked ? `Cost: ${t.cost} Science` : `Needs: ${t.req.map(r => MiniCiv.TECH_MAP[r].name).join(', ')}`));
+      card.innerHTML = `
+        <div class="tech-title">${t.icon} ${t.name}</div>
+        <div class="tech-cost">${status}</div>
+        <div class="tech-effect">${t.effect}</div>
+      `;
+      if (unlocked && !done) {
+        card.addEventListener('click', () => {
+          game.selectTech(t.id);
+          renderTechModal();
+        });
+      }
+      list.appendChild(card);
+    });
+  }
+
+  function cycleReadyUnit() {
+    const ready = game.units.filter(u => u.owner === 'player' && u.moves > 0 && !u.attacked);
+    if (!ready.length) {
+      showToast('All units have finished moving this turn.');
+      return;
+    }
+    const u = ready[readyCycleIdx % ready.length];
+    readyCycleIdx++;
+    game.selectTile(u.x, u.y);
+    centerOnTile(u.x, u.y);
+  }
+
+  function panMinimap(e) {
+    const rect = minimap.getBoundingClientRect();
+    const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+    game.cam.x = nx * game.width * MiniCiv.TILE_SIZE;
+    game.cam.y = ny * game.height * MiniCiv.TILE_SIZE;
+    clampCamera();
+  }
+
+  // Start / restart controls
+  function startNewGame() {
+    const mapSize = $('opt-map-size').value;
+    const difficulty = $('opt-difficulty').value;
+    started = true;
+    game.reset(mapSize, difficulty);
+    $('start-overlay').classList.add('hidden');
+    $('top-hud').classList.remove('hidden');
+    $('bottom-right').classList.remove('hidden');
+    updateUI();
+    showToast('Welcome! Select your units to explore or click your capital to build.');
+  }
+
+  $('btn-start').addEventListener('click', startNewGame);
+  $('btn-play-again').addEventListener('click', startNewGame);
+  $('btn-restart').addEventListener('click', () => {
+    $('start-overlay').classList.remove('hidden');
+  });
+
+  $('btn-end-turn').addEventListener('click', () => game.endTurn());
+  $('btn-close-sel').addEventListener('click', () => game.clearSelection());
+
+  $('btn-tech').addEventListener('click', () => {
+    renderTechModal();
+    $('tech-modal').classList.remove('hidden');
+  });
+  $('btn-close-tech').addEventListener('click', () => $('tech-modal').classList.add('hidden'));
+
+  $('btn-help').addEventListener('click', () => $('help-modal').classList.remove('hidden'));
+  $('btn-close-help').addEventListener('click', () => $('help-modal').classList.add('hidden'));
+
+  $('btn-mute').addEventListener('click', () => {
+    game.sfx.muted = !game.sfx.muted;
+    $('btn-mute').textContent = game.sfx.muted ? '🔇' : '🔊';
+  });
+
+  // Canvas pointer events
+  canvas.addEventListener('pointerdown', e => {
+    if (e.button === 2) {
+      game.clearSelection();
+      return;
+    }
+    dragging = true;
+    dragMoved = false;
+    dragStart = { x: e.clientX, y: e.clientY };
+    camStart = { x: game.cam.x, y: game.cam.y };
+  });
+
+  window.addEventListener('pointermove', e => {
+    const pos = renderer.screenToTile(game, e.clientX, e.clientY);
+    renderer.hoverTile = { x: pos.x, y: pos.y };
+
+    if (miniDragging) {
+      panMinimap(e);
+      return;
+    }
+    if (!dragging) return;
+    const dx = e.clientX - dragStart.x;
+    const dy = e.clientY - dragStart.y;
+    if (Math.hypot(dx, dy) > 6) dragMoved = true;
+    if (dragMoved) {
+      game.cam.x = camStart.x - dx / game.cam.zoom;
+      game.cam.y = camStart.y - dy / game.cam.zoom;
+      clampCamera();
+    }
+  });
+
+  window.addEventListener('pointerup', e => {
+    if (miniDragging) {
+      miniDragging = false;
+      return;
+    }
+    if (dragging && !dragMoved && e.target === canvas) {
+      const pos = renderer.screenToTile(game, e.clientX, e.clientY);
+      game.handleTileClick(pos.x, pos.y);
+    }
+    dragging = false;
+  });
+
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    game.cam.zoom = Math.max(0.55, Math.min(1.85, game.cam.zoom * factor));
+  }, { passive: false });
+
+  // Minimap events
+  minimap.addEventListener('pointerdown', e => {
+    miniDragging = true;
+    panMinimap(e);
+  });
+
+  // Keyboard shortcuts
+  window.addEventListener('keydown', e => {
+    keys.add(e.key.toLowerCase());
+    if (!started) return;
+
+    if (e.key === 'Escape') {
+      $('tech-modal').classList.add('hidden');
+      $('help-modal').classList.add('hidden');
+      game.clearSelection();
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return;
+      e.preventDefault();
+      game.endTurn();
+    } else if (e.key.toLowerCase() === 't') {
+      const m = $('tech-modal');
+      if (m.classList.contains('hidden')) {
+        renderTechModal();
+        m.classList.remove('hidden');
+      } else {
+        m.classList.add('hidden');
+      }
+    } else if (e.key.toLowerCase() === 'h') {
+      $('help-modal').classList.toggle('hidden');
+    } else if (e.key.toLowerCase() === 'f') {
+      game.settleWithSelectedUnit();
+    } else if (e.key === 'Tab') {
+      e.preventDefault();
+      cycleReadyUnit();
+    }
+  });
+
+  window.addEventListener('keyup', e => {
+    keys.delete(e.key.toLowerCase());
+  });
+
+  window.addEventListener('resize', () => renderer.resize());
+
+  // Main animation loop
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    // Camera keyboard pan
+    const panSpeed = (420 / game.cam.zoom) * dt;
+    if (keys.has('w') || keys.has('arrowup')) game.cam.y -= panSpeed;
+    if (keys.has('s') || keys.has('arrowdown')) game.cam.y += panSpeed;
+    if (keys.has('a') || keys.has('arrowleft')) game.cam.x -= panSpeed;
+    if (keys.has('d') || keys.has('arrowright')) game.cam.x += panSpeed;
+    if (keys.size) clampCamera();
+
+    game.update(dt);
+    renderer.render(game, dt);
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
