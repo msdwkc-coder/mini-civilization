@@ -72,6 +72,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.phase = 'playing'; // 'playing' | 'victory' | 'defeat'
       this.winner = null;
       this.winReason = '';
+      this.levelTwoEnemyCapitalId = null;
 
       const mapData = isLevelOne
         ? MiniCiv.generateLevelOneMap()
@@ -115,7 +116,8 @@ window.MiniCiv = window.MiniCiv || {};
       this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'scout', 'player');
       this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'builder', 'player');
 
-      this.foundCity(mapData.aStart.x, mapData.aStart.y, 'ai', true);
+      const enemyCapital = this.foundCity(mapData.aStart.x, mapData.aStart.y, 'ai', true);
+      if (isLevelTwo) this.levelTwoEnemyCapitalId = enemyCapital.id;
       this.spawnNear(mapData.aStart.x, mapData.aStart.y, 'warrior', 'ai');
       this.spawnNear(mapData.aStart.x, mapData.aStart.y, 'scout', 'ai');
       if (difficulty === 'hard') {
@@ -761,6 +763,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.updateVision('player');
       this.updateVision('ai');
       this.checkVictory();
+      if (this.phase === 'playing') this.emitUI();
     }
 
     captureCity(city, newOwner) {
@@ -785,7 +788,8 @@ window.MiniCiv = window.MiniCiv || {};
         ? `🏆 Captured ${city.name}!`
         : `⚠️ ${city.name} has fallen to the Crimson Empire!`);
 
-      if (wasCapital && newOwner === 'player' && this.mapSizeKey !== 'level1') {
+      if (wasCapital && newOwner === 'player'
+        && this.mapSizeKey !== 'level1' && this.mapSizeKey !== 'level2') {
         this.endGame('victory', `You captured the enemy capital of ${city.name}!`);
       } else if (wasCapital && oldOwner === 'player') {
         this.endGame('defeat', `Your capital of ${city.name} was captured.`);
@@ -1253,6 +1257,15 @@ window.MiniCiv = window.MiniCiv || {};
         return;
       }
 
+      if (this.mapSizeKey === 'level2') {
+        if (pCities.length === 0) {
+          this.endGame('defeat', 'Your civilization has fallen.');
+        } else if (this.getLevelTwoObjectives().every(objective => objective.complete)) {
+          this.endGame('victory', 'You captured the Crimson capital and established an Academy in your own capital!');
+        }
+        return;
+      }
+
       const pScore = this.getFactionScore('player');
       const aScore = this.getFactionScore('ai');
       if (aCities.length === 0) {
@@ -1320,6 +1333,34 @@ window.MiniCiv = window.MiniCiv || {};
           progress: Number(hasLibrary),
           target: 1,
           complete: hasLibrary,
+        },
+      ];
+    }
+
+    getLevelTwoObjectives() {
+      const playerCapital = this.cities.find(city => city.owner === 'player' && city.isCapital);
+      const enemyCapital = this.getCity(this.levelTwoEnemyCapitalId);
+      const capturedEnemyCapital = !!enemyCapital && enemyCapital.owner === 'player';
+      const hasAcademy = !!playerCapital && playerCapital.buildings.has('academy');
+
+      return [
+        {
+          id: 'capture-capital',
+          icon: '⚔️',
+          title: 'Capture the Crimson capital',
+          detail: 'Take control of the enemy capital.',
+          progress: Number(capturedEnemyCapital),
+          target: 1,
+          complete: capturedEnemyCapital,
+        },
+        {
+          id: 'build-academy',
+          icon: '🎓',
+          title: 'Establish an Academy',
+          detail: 'Complete an Academy in your capital.',
+          progress: Number(hasAcademy),
+          target: 1,
+          complete: hasAcademy,
         },
       ];
     }

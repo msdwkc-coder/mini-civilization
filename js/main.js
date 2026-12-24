@@ -77,11 +77,15 @@ window.MiniCiv = window.MiniCiv || {};
     $('stat-turn').textContent = game.turn;
     renderInventory();
     const isLevelOne = game.mapSizeKey === 'level1';
-    $('btn-objectives').classList.toggle('hidden', !isLevelOne);
-    $('stat-score').parentElement.classList.toggle('hidden', isLevelOne);
+    const isLevelTwo = game.mapSizeKey === 'level2';
+    const hasLevelObjectives = isLevelOne || isLevelTwo;
+    $('btn-objectives').classList.toggle('hidden', !hasLevelObjectives);
+    $('stat-score').parentElement.classList.toggle('hidden', hasLevelObjectives);
     $('help-goal').innerHTML = isLevelOne
       ? '<strong>Goal:</strong> Complete all five settlement development objectives in Level 1 while protecting your capital.'
-      : '<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire\'s capital — or reach <strong>200 Empire Score</strong> first.';
+      : (isLevelTwo
+        ? '<strong>Goal:</strong> Complete both Level 2 targets: capture the Crimson capital and build an Academy in your capital.'
+        : '<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire\'s capital — or reach <strong>200 Empire Score</strong> first.');
     renderObjectives();
 
     // Tech button
@@ -130,13 +134,24 @@ window.MiniCiv = window.MiniCiv || {};
   }
 
   function renderObjectives() {
-    if (game.mapSizeKey !== 'level1') return;
-    const objectives = game.getLevelOneObjectives();
+    const isLevelOne = game.mapSizeKey === 'level1';
+    const isLevelTwo = game.mapSizeKey === 'level2';
+    if (!isLevelOne && !isLevelTwo) return;
+    const objectives = isLevelOne
+      ? game.getLevelOneObjectives()
+      : game.getLevelTwoObjectives();
     const completed = objectives.filter(objective => objective.complete).length;
+    const level = isLevelOne ? 1 : 2;
     $('btn-objectives').textContent = `🎯 ${completed}/${objectives.length}`;
-    $('btn-objectives').title = `Level 1 Objectives: ${completed} of ${objectives.length} complete`;
-    $('btn-objectives').setAttribute('aria-label', `Level 1 objectives, ${completed} of ${objectives.length} complete`);
-    $('objective-summary').textContent = `${completed} of ${objectives.length} settlement objectives complete`;
+    $('btn-objectives').title = `Level ${level} Objectives: ${completed} of ${objectives.length} complete`;
+    $('btn-objectives').setAttribute('aria-label', `Level ${level} objectives, ${completed} of ${objectives.length} complete`);
+    $('objective-modal-title').textContent = `🎯 Level ${level} Objectives`;
+    $('objective-summary').textContent = isLevelTwo
+      ? `${completed} of ${objectives.length} targets complete`
+      : `${completed} of ${objectives.length} settlement objectives complete`;
+    $('objective-completion-note').textContent = isLevelTwo
+      ? 'Both targets are required for victory. Your capital must survive.'
+      : 'Complete every objective to win. Your capital must survive.';
     $('objective-list').innerHTML = objectives.map(objective => `
       <li class="objective-item${objective.complete ? ' complete' : ''}">
         <span class="objective-icon">${objective.complete ? '✓' : objective.icon}</span>
@@ -563,7 +578,7 @@ window.MiniCiv = window.MiniCiv || {};
     const welcome = mapSize === 'level1'
       ? 'Level 1: Complete every settlement objective while protecting your capital.'
       : (mapSize === 'level2'
-        ? 'Level 2: The Crimson Empire starts with Archery and veteran guards. Secure the Twin Groves and capture its capital or reach 200 score.'
+        ? 'Level 2: Capture the Crimson capital and build an Academy in your capital. Both targets are required.'
         : 'Welcome! Select your units to explore or click your capital to build.');
     showToast(welcome);
   }
