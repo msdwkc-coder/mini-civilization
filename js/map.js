@@ -77,6 +77,8 @@ window.MiniCiv = window.MiniCiv || {};
           terrain,
           resource: null,
           improvement: null,
+          buildingId: null,
+          constructionId: null,
           owner: null, // 'player' | 'ai' | null
           cityId: null,
           explored: { player: false, ai: false },

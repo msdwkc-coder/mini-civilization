@@ -91,6 +91,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.selectedCityId = null;
       this.reachable = new Map(); // "x,y" -> cost
       this.attackTargets = new Set(); // "x,y"
+      this.pendingBuildingPlacement = null;
 
       // Camera (center world px)
       this.cam = {
@@ -121,6 +122,98 @@ window.MiniCiv = window.MiniCiv || {};
         playerLeader ? playerLeader.y : mapData.pStart.y,
       );
       this.emitUI();
+    }
+
+    canPlaceBuildingAt(cityId, x, y) {
+      const city = this.getCity(cityId);
+      const tile = this.getTile(x, y);
+      return !!city && !!tile
+        && tile.owner === city.owner
+        && tile.cityId === city.id
+        && MiniCiv.TERRAIN[tile.terrain].passable
+        && !this.getCityAt(x, y)
+        && !this.getUnitAt(x, y)
+        && !tile.resource
+        && !tile.improvement
+        && !tile.buildingId
+        && !tile.constructionId;
+    }
+
+    findBuildingPlacementTile(city) {
+      if (!city) return null;
+      let nearest = null;
+      let nearestDistance = Infinity;
+      for (let y = 0; y < this.height; y++) {
+        for (let x = 0; x < this.width; x++) {
+          if (!this.canPlaceBuildingAt(city.id, x, y)) continue;
+          const distance = Math.hypot(x - city.x, y - city.y);
+          if (distance < nearestDistance) {
+            nearest = this.getTile(x, y);
+            nearestDistance = distance;
+          }
+        }
+      }
+      return nearest;
+    }
+
+    beginBuildingPlacement(cityId, buildingId) {
+      const city = this.getCity(cityId);
+      const building = MiniCiv.BUILDINGS[buildingId];
+      if (!city || city.owner !== 'player' || !building
+        || city.buildings.has(buildingId)
+        || (building.tech && !this.factions.player.techs.has(building.tech))) return;
+      if (!this.findBuildingPlacementTile(city)) {
+        this.toast(`No open tile in ${city.name}'s territory for a building.`);
+        return;
+      }
+
+      this.pendingBuildingPlacement = { cityId, buildingId };
+      this.toast(`Choose an open tile in ${city.name} to place ${building.name}.`);
+      this.emitUI();
+    }
+
+    cancelBuildingPlacement() {
+      if (!this.pendingBuildingPlacement) return;
+      this.pendingBuildingPlacement = null;
+      this.emitUI();
+    }
+
+    placeBuildingAt(x, y) {
+      const placement = this.pendingBuildingPlacement;
+      if (!placement) return false;
+      if (!this.canPlaceBuildingAt(placement.cityId, x, y)) {
+        this.toast('Choose an open tile in the selected city’s territory.');
+        return false;
+      }
+
+      const city = this.getCity(placement.cityId);
+      const building = MiniCiv.BUILDINGS[placement.buildingId];
+      if (!city || !building) {
+        this.pendingBuildingPlacement = null;
+        this.emitUI();
+        return false;
+      }
+
+      if (city.producing && city.producing.kind === 'building') {
+        const oldSite = this.getTile(city.producing.x, city.producing.y);
+        if (oldSite && oldSite.constructionId === city.producing.id) {
+          oldSite.constructionId = null;
+        }
+      }
+
+      city.producing = {
+        kind: 'building',
+        id: building.id,
+        progress: 0,
+        x,
+        y,
+      };
+      this.getTile(x, y).constructionId = building.id;
+      this.pendingBuildingPlacement = null;
+      this.sfx.click();
+      this.toast(`${building.name} placed for construction · ${building.costProd} Production.`);
+      this.emitUI();
+      return true;
     }
 
     createFaction(id) {
@@ -207,6 +300,7 @@ window.MiniCiv = window.MiniCiv || {};
     canFoundCityAt(x, y, owner) {
       const t = this.getTile(x, y);
       if (!t || !MiniCiv.TERRAIN[t.terrain].passable) return false;
+      if (t.buildingId || t.constructionId) return false;
       if (this.getCityAt(x, y)) return false;
       // Cannot settle within 2 tiles (distance < 3) of another city
       for (const c of this.cities) {
@@ -476,6 +570,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.selectedTile = null;
       this.selectedUnitId = null;
       this.selectedCityId = null;
+      this.pendingBuildingPlacement = null;
       this.reachable.clear();
       this.attackTargets.clear();
       this.emitUI();
@@ -484,6 +579,10 @@ window.MiniCiv = window.MiniCiv || {};
     handleTileClick(x, y) {
       if (this.phase !== 'playing') return;
       if (!this.inBounds(x, y)) return;
+      if (this.pendingBuildingPlacement) {
+        this.placeBuildingAt(x, y);
+        return;
+      }
 
       const key = `${x},${y}`;
       const selUnit = this.selectedUnitId ? this.getUnit(this.selectedUnitId) : null;
@@ -619,6 +718,12 @@ window.MiniCiv = window.MiniCiv || {};
       const oldOwner = city.owner;
       city.owner = newOwner;
       city.hp = Math.round(city.maxHp * 0.5);
+      if (city.producing && city.producing.kind === 'building') {
+        const site = this.getTile(city.producing.x, city.producing.y);
+        if (site && site.constructionId === city.producing.id) {
+          site.constructionId = null;
+        }
+      }
       city.producing = null;
       for (const t of this.getCityTiles(city)) {
         t.owner = newOwner;
@@ -658,6 +763,7 @@ window.MiniCiv = window.MiniCiv || {};
       const imp = MiniCiv.IMPROVEMENTS[impId];
       const faction = this.factions.player;
       if (!tile || !imp) return;
+      if (tile.buildingId || tile.constructionId) return;
       if (tile.owner !== 'player') {
         this.toast('Move Builder onto your own territory first.');
         return;
@@ -724,6 +830,12 @@ window.MiniCiv = window.MiniCiv || {};
       const city = this.getCity(cityId);
       if (!city || city.owner !== 'player') return;
       if (kind === 'building' && city.buildings.has(id)) return;
+      if (city.producing && city.producing.kind === 'building') {
+        const oldSite = this.getTile(city.producing.x, city.producing.y);
+        if (oldSite && oldSite.constructionId === city.producing.id) {
+          oldSite.constructionId = null;
+        }
+      }
       city.producing = { kind, id, progress: 0 };
       this.sfx.click();
       this.emitUI();
@@ -765,6 +877,10 @@ window.MiniCiv = window.MiniCiv || {};
 
     endTurn() {
       if (this.phase !== 'playing') return;
+      if (this.pendingBuildingPlacement) {
+        this.toast('Choose a building site or cancel placement before ending the turn.');
+        return;
+      }
       this.sfx.turn();
 
       this.processFactionTurn('player');
@@ -859,6 +975,11 @@ window.MiniCiv = window.MiniCiv || {};
               }
             } else {
               city.buildings.add(item.id);
+              const site = this.getTile(item.x, item.y) || this.findBuildingPlacementTile(city);
+              if (site) {
+                site.buildingId = item.id;
+                site.constructionId = null;
+              }
               const b = MiniCiv.BUILDINGS[item.id];
               if (b.defense) {
                 city.maxHp += b.defense;

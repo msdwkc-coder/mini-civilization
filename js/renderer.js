@@ -101,6 +101,20 @@ window.MiniCiv = window.MiniCiv || {};
         }
       }
 
+      if (game.pendingBuildingPlacement) {
+        for (let y = minY; y <= maxY; y++) {
+          for (let x = minX; x <= maxX; x++) {
+            const tile = game.getTile(x, y);
+            if (!tile.explored.player || !game.canPlaceBuildingAt(game.pendingBuildingPlacement.cityId, x, y)) continue;
+            ctx.fillStyle = 'rgba(88, 192, 122, 0.22)';
+            ctx.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6);
+            ctx.strokeStyle = 'rgba(146, 240, 171, 0.9)';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(x * ts + 4, y * ts + 4, ts - 8, ts - 8);
+          }
+        }
+      }
+
       // 3. Highlights (reachable, attack targets, hover, selection)
       for (const key of game.reachable.keys()) {
         const [x, y] = key.split(',').map(Number);
@@ -133,11 +147,38 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.strokeRect(game.selectedTile.x * ts + 2, game.selectedTile.y * ts + 2, ts - 4, ts - 4);
       }
 
+      if (game.pendingBuildingPlacement && this.hoverTile
+        && game.inBounds(this.hoverTile.x, this.hoverTile.y)
+        && game.canPlaceBuildingAt(
+          game.pendingBuildingPlacement.cityId,
+          this.hoverTile.x,
+          this.hoverTile.y,
+        )) {
+        this.drawPlacedBuilding(
+          ctx,
+          game.getTile(this.hoverTile.x, this.hoverTile.y),
+          game.pendingBuildingPlacement.buildingId,
+          true,
+        );
+      }
+
       // 4. Cities
       for (const city of game.cities) {
         const t = game.getTile(city.x, city.y);
         if (!t || !t.explored.player) continue;
         this.drawCity(ctx, game, city, ts);
+      }
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const tile = game.getTile(x, y);
+          if (!tile.explored.player) continue;
+          if (tile.buildingId) {
+            this.drawPlacedBuilding(ctx, tile, tile.buildingId);
+          } else if (tile.constructionId) {
+            this.drawPlacedBuilding(ctx, tile, tile.constructionId, true);
+          }
+        }
       }
 
       // 5. Dimmed shroud for explored-but-unseen tiles
@@ -449,13 +490,10 @@ window.MiniCiv = window.MiniCiv || {};
         [cx - 23, cy + 5, 13, 13],
         [cx + 10, cy + 5, 13, 13],
       ];
-      const buildingTypes = ['granary', 'workshop', 'market', 'library'];
       const visibleHouses = Math.min(houses.length, Math.max(2, city.pop + 1));
       for (let i = 0; i < houses.length; i++) {
-        const buildingIsBuilt = city.buildings.has(buildingTypes[i]);
-        if (i >= visibleHouses && !buildingIsBuilt) continue;
-        const type = buildingIsBuilt ? buildingTypes[i] : 'house';
-        this.drawSettlementBuilding(ctx, ...houses[i], fac.color, '#e8dfd1', type);
+        if (i >= visibleHouses) continue;
+        this.drawSettlementBuilding(ctx, ...houses[i], fac.color, '#e8dfd1');
       }
 
       // Central hall anchors the settlement and grows taller for the capital.
@@ -520,6 +558,62 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.fillStyle = pct > 0.5 ? '#58c07a' : (pct > 0.25 ? '#f0c45c' : '#e05a52');
         ctx.fillRect(bx, by - 6, bw * pct, 4);
       }
+    }
+
+    drawPlacedBuilding(ctx, tile, buildingId, underConstruction = false) {
+      const building = MiniCiv.BUILDINGS[buildingId];
+      if (!building) return;
+
+      const ts = MiniCiv.TILE_SIZE;
+      const px = tile.x * ts;
+      const py = tile.y * ts;
+      const faction = MiniCiv.FACTIONS[tile.owner] || MiniCiv.FACTIONS.player;
+      ctx.save();
+      if (underConstruction) ctx.globalAlpha = 0.62;
+
+      if (buildingId === 'walls') {
+        ctx.fillStyle = '#837e70';
+        ctx.fillRect(px + 14, py + 18, 36, 29);
+        ctx.strokeStyle = '#d7d0bc';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(px + 14, py + 18, 36, 29);
+        ctx.fillStyle = '#b7b2a3';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(px + 16 + i * 10, py + 14, 6, 6);
+        }
+        ctx.fillStyle = '#5c4a36';
+        ctx.fillRect(px + 28, py + 36, 8, 11);
+      } else {
+        this.drawSettlementBuilding(
+          ctx,
+          px + 17,
+          py + 17,
+          30,
+          34,
+          faction.color,
+          '#eee5d5',
+          buildingId,
+        );
+      }
+
+      ctx.fillStyle = 'rgba(18, 24, 32, 0.88)';
+      ctx.beginPath();
+      ctx.arc(px + ts - 10, py + 10, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = '12px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(building.icon, px + ts - 10, py + 10);
+
+      if (underConstruction) {
+        ctx.strokeStyle = '#ffe07d';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 3]);
+        ctx.strokeRect(px + 5, py + 5, ts - 10, ts - 10);
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
     }
 
     drawSettlementBuilding(ctx, x, y, w, h, roofColor, wallColor, type = 'house') {

@@ -195,7 +195,8 @@ window.MiniCiv = window.MiniCiv || {};
             if (!techOk) return;
             const terOk = imp.terrains.includes(tile.terrain);
             const ownOk = tile.owner === 'player';
-            const freeOk = !tile.cityId && tile.improvement !== imp.id;
+            const freeOk = !tile.cityId && tile.improvement !== imp.id
+              && !tile.buildingId && !tile.constructionId;
             const goldOk = game.factions.player.gold >= imp.costGold;
             const canBuild = unit.moves > 0 && terOk && ownOk && freeOk && goldOk;
             let meta = `${imp.costGold}🪙`;
@@ -238,13 +239,20 @@ window.MiniCiv = window.MiniCiv || {};
         const cost = obj.costProd;
         const pct = Math.min(100, Math.round((item.progress / cost) * 100));
         const turnsLeft = Math.max(1, Math.ceil((cost - item.progress) / Math.max(1, y.prod)));
+        const site = item.kind === 'building' && Number.isInteger(item.x) && Number.isInteger(item.y)
+          ? ` · Tile ${item.x + 1}, ${item.y + 1}`
+          : '';
         prodHtml = `
           <div class="bar-wrap">
-            <div class="bar-top"><span>Building: ${obj.icon} ${obj.name}</span><span>${turnsLeft}t</span></div>
+            <div class="bar-top"><span>${item.kind === 'unit' ? 'Training' : 'Building'}: ${obj.icon} ${obj.name}</span><span>${Math.floor(item.progress)}/${cost}⚒ · ${turnsLeft}t${site}</span></div>
             <div class="bar-track"><div class="bar-fill prod" style="width:${pct}%"></div></div>
           </div>
         `;
       }
+      const placementBuilding = game.pendingBuildingPlacement
+        && game.pendingBuildingPlacement.cityId === city.id
+        ? MiniCiv.BUILDINGS[game.pendingBuildingPlacement.buildingId]
+        : null;
 
       body.innerHTML = `
         <div class="bar-wrap">
@@ -261,55 +269,70 @@ window.MiniCiv = window.MiniCiv || {};
           <div class="kv-item"><span class="kv-label">🪙 Gold</span><span class="kv-value">+${y.gold}</span></div>
           <div class="kv-item"><span class="kv-label">🔬 Science</span><span class="kv-value">+${y.sci}</span></div>
         </div>
-        ${city.owner === 'player' ? prodHtml : ''}
+        ${city.owner === 'player' ? `${prodHtml}${placementBuilding
+          ? `<div style="font-size:12px;color:#f0c45c;">Place ${placementBuilding.name} on a highlighted open tile · ${placementBuilding.costProd} Production.</div>`
+          : ''}` : ''}
       `;
 
       if (city.owner === 'player') {
-        const uLabel = document.createElement('div');
-        uLabel.className = 'section-label';
-        uLabel.textContent = 'Train Units (Production)';
-        actions.appendChild(uLabel);
+        if (placementBuilding) {
+          const label = document.createElement('div');
+          label.className = 'section-label';
+          label.textContent = 'Choose a highlighted tile';
+          actions.appendChild(label);
+          actions.appendChild(makeActionBtn('Cancel Placement', 'Esc', false, () => {
+            game.cancelBuildingPlacement();
+          }));
+        } else {
+          const uLabel = document.createElement('div');
+          uLabel.className = 'section-label';
+          uLabel.textContent = 'Train Units (Production)';
+          actions.appendChild(uLabel);
 
-        Object.values(MiniCiv.UNITS).forEach(u => {
-          if (u.tech && !game.factions.player.techs.has(u.tech)) return;
-          const isCur = city.producing && city.producing.kind === 'unit' && city.producing.id === u.id;
-          const turns = Math.max(1, Math.ceil(u.costProd / Math.max(1, y.prod)));
-          const btn = makeActionBtn(`${u.icon} ${u.name}`, `${turns}t · Buy ${u.costGold}🪙`, false, () => {
-            game.setCityProduction(city.id, 'unit', u.id);
-          });
-          if (isCur) btn.classList.add('active');
-          actions.appendChild(btn);
-
-          // Quick buy option
-          if (game.factions.player.gold >= u.costGold) {
-            const buyBtn = makeActionBtn(`  ↳ Recruit ${u.name} Now`, `-${u.costGold}🪙`, false, () => {
-              game.buyUnitInCity(city.id, u.id);
+          Object.values(MiniCiv.UNITS).forEach(u => {
+            if (u.tech && !game.factions.player.techs.has(u.tech)) return;
+            const isCur = city.producing && city.producing.kind === 'unit' && city.producing.id === u.id;
+            const turns = Math.max(1, Math.ceil(u.costProd / Math.max(1, y.prod)));
+            const btn = makeActionBtn(`${u.icon} ${u.name}`, `${turns}t · Buy ${u.costGold}🪙`, false, () => {
+              game.setCityProduction(city.id, 'unit', u.id);
             });
-            buyBtn.style.padding = '5px 10px';
-            buyBtn.style.fontSize = '11px';
-            actions.appendChild(buyBtn);
-          }
-        });
-
-        const availBuildings = Object.values(MiniCiv.BUILDINGS).filter(b =>
-          !city.buildings.has(b.id) && (!b.tech || game.factions.player.techs.has(b.tech))
-        );
-        if (availBuildings.length) {
-          const bLabel = document.createElement('div');
-          bLabel.className = 'section-label';
-          bLabel.textContent = 'Buildings';
-          actions.appendChild(bLabel);
-
-          availBuildings.forEach(b => {
-            const isCur = city.producing && city.producing.kind === 'building' && city.producing.id === b.id;
-            const turns = Math.max(1, Math.ceil(b.costProd / Math.max(1, y.prod)));
-            const btn = makeActionBtn(`${b.icon} ${b.name}`, `${turns}t`, false, () => {
-              game.setCityProduction(city.id, 'building', b.id);
-            });
-            btn.title = b.desc;
             if (isCur) btn.classList.add('active');
             actions.appendChild(btn);
+
+            // Quick buy option
+            if (game.factions.player.gold >= u.costGold) {
+              const buyBtn = makeActionBtn(`  ↳ Recruit ${u.name} Now`, `-${u.costGold}🪙`, false, () => {
+                game.buyUnitInCity(city.id, u.id);
+              });
+              buyBtn.style.padding = '5px 10px';
+              buyBtn.style.fontSize = '11px';
+              actions.appendChild(buyBtn);
+            }
           });
+
+          const availBuildings = Object.values(MiniCiv.BUILDINGS).filter(b =>
+            !city.buildings.has(b.id) && (!b.tech || game.factions.player.techs.has(b.tech))
+          );
+          if (availBuildings.length) {
+            const bLabel = document.createElement('div');
+            bLabel.className = 'section-label';
+            bLabel.textContent = 'Buildings (Production Cost)';
+            actions.appendChild(bLabel);
+
+            const canPlace = !!game.findBuildingPlacementTile(city);
+            availBuildings.forEach(b => {
+              const isCur = city.producing && city.producing.kind === 'building' && city.producing.id === b.id;
+              const turns = Math.max(1, Math.ceil(b.costProd / Math.max(1, y.prod)));
+              const btn = makeActionBtn(`${b.icon} ${b.name}`, `${b.costProd}⚒ · ${turns}t`, !canPlace, () => {
+                game.beginBuildingPlacement(city.id, b.id);
+              });
+              btn.title = canPlace
+                ? `${b.desc} Cost: ${b.costProd} Production.`
+                : 'No open tile is available in this city’s territory.';
+              if (isCur) btn.classList.add('active');
+              actions.appendChild(btn);
+            });
+          }
         }
       }
       return;
@@ -324,6 +347,8 @@ window.MiniCiv = window.MiniCiv || {};
     const extra = [];
     if (tile.resource) extra.push(`${MiniCiv.RESOURCES[tile.resource].icon} ${MiniCiv.RESOURCES[tile.resource].name}`);
     if (tile.improvement) extra.push(`${MiniCiv.IMPROVEMENTS[tile.improvement].icon} ${MiniCiv.IMPROVEMENTS[tile.improvement].name}`);
+    if (tile.buildingId) extra.push(`${MiniCiv.BUILDINGS[tile.buildingId].icon} ${MiniCiv.BUILDINGS[tile.buildingId].name}`);
+    if (tile.constructionId) extra.push(`🏗️ Building ${MiniCiv.BUILDINGS[tile.constructionId].name}`);
 
     body.innerHTML = `
       <div class="kv-grid">
@@ -403,6 +428,10 @@ window.MiniCiv = window.MiniCiv || {};
   }
 
   function cycleReadyUnit() {
+    if (game.pendingBuildingPlacement) {
+      showToast('Cancel building placement before switching units.');
+      return;
+    }
     const ready = game.units.filter(u => u.owner === 'player' && u.moves > 0 && !u.attacked);
     if (!ready.length) {
       showToast('All units have finished moving this turn.');
