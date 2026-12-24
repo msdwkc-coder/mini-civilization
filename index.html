@@ -83,9 +83,10 @@
     <div id="bottom-center" class="hidden">
       <div id="hover-status" class="hud-panel hover-pill">Hover over the map to inspect tiles</div>
       <div class="hud-panel quick-toolbar">
+        <button id="btn-restart-current" class="tool-btn" title="Restart this game" aria-label="Restart current game">↻ Restart</button>
         <button id="btn-center-capital" class="tool-btn" title="Center on Capital (C)">🏛️ Capital</button>
         <button id="btn-next-unit" class="tool-btn" title="Next Ready Unit (Tab)">🧭 Next Unit</button>
-        <button id="btn-toggle-grid" class="tool-btn active" title="Toggle Grid Lines (G)">▦ Grid</button>
+        <button id="btn-toggle-grid" class="tool-btn active" title="Hide Grid Lines (G)" aria-pressed="true">▦ Grid</button>
         <div class="tool-divider"></div>
         <button id="btn-zoom-out" class="tool-btn icon-only" title="Zoom Out">−</button>
         <span id="zoom-label" class="zoom-label">100%</span>
@@ -162,6 +163,7 @@
           <p id="help-goal"><strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire's capital — or reach <strong>200 Empire Score</strong> first.</p>
           <ul>
             <li><strong>Turn Countdown:</strong> Win before the 50-turn limit expires or your civilization is defeated.</li>
+            <li><strong>Quick Toolbar:</strong> Restart the current game (confirmation required), center on your capital (<code>C</code>), select the next ready unit (<code>Tab</code>), toggle the grid (<code>G</code>), or adjust zoom.</li>
             <li><strong>Left Click:</strong> Select a unit, city, or tile. Click a highlighted green tile to move, or a red tile to attack.</li>
             <li><strong>Right Click / Esc:</strong> Deselect current selection.</li>
             <li><strong>Static Obstacles:</strong> Dense trees and boulders block movement, construction, and settlement. Find a route around them.</li>

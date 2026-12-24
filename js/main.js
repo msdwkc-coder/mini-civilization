@@ -58,6 +58,58 @@ window.MiniCiv = window.MiniCiv || {};
     clampCamera();
   }
 
+  function centerOnCapital() {
+    const capital = game.cities.find(city => city.owner === 'player' && city.isCapital);
+    if (!capital) {
+      showToast('Your capital is no longer under your control.');
+      return;
+    }
+    centerOnTile(capital.x, capital.y);
+  }
+
+  function changeZoom(factor) {
+    game.cam.zoom = Math.max(0.55, Math.min(1.85, game.cam.zoom * factor));
+    clampCamera();
+    $('zoom-label').textContent = `${Math.round(game.cam.zoom * 100)}%`;
+  }
+
+  function toggleGrid() {
+    renderer.showGrid = !renderer.showGrid;
+    const button = $('btn-toggle-grid');
+    button.classList.toggle('active', renderer.showGrid);
+    button.setAttribute('aria-pressed', String(renderer.showGrid));
+    button.title = `${renderer.showGrid ? 'Hide' : 'Show'} Grid Lines (G)`;
+  }
+
+  function updateHoverStatus(position) {
+    const status = $('hover-status');
+    if (!position || !game.inBounds(position.x, position.y)) {
+      status.textContent = 'Hover over the map to inspect tiles';
+      return;
+    }
+
+    const tile = game.getTile(position.x, position.y);
+    if (!tile.explored.player) {
+      status.textContent = `Unexplored territory · (${position.x}, ${position.y})`;
+      return;
+    }
+
+    const details = [MiniCiv.TERRAIN[tile.terrain].name];
+    if (tile.owner) details.push(MiniCiv.FACTIONS[tile.owner].name);
+    if (tile.obstacle) details.push(MiniCiv.OBSTACLES[tile.obstacle].name);
+    if (tile.resource) {
+      const resource = MiniCiv.RESOURCES[tile.resource];
+      details.push(`${resource.icon} ${resource.name}`);
+    }
+    if (tile.buildingId) details.push(MiniCiv.BUILDINGS[tile.buildingId].name);
+    if (tile.constructionId) details.push(`${MiniCiv.BUILDINGS[tile.constructionId].name} site`);
+    const city = game.getCityAt(position.x, position.y);
+    if (city) details.push(`${city.name} · Population ${city.pop}`);
+    const yield = MiniCiv.getTileYield(tile, game.factions.player.techs);
+    details.push(`${yield.food}🌾 ${yield.prod}⚒️ ${yield.gold}🪙`);
+    status.textContent = `${position.x}, ${position.y} · ${details.join(' · ')}`;
+  }
+
   function updateUI() {
     if (!started) return;
 
@@ -82,6 +134,9 @@ window.MiniCiv = window.MiniCiv || {};
     countdown.title = `${game.turnsRemaining} turns remaining before the ${MiniCiv.TURN_LIMIT}-turn limit`;
     $('stat-score').textContent = game.getFactionScore('player');
     $('emp-rival-score').textContent = game.getFactionScore('ai');
+    $('emp-ready').textContent = game.units.filter(unit =>
+      unit.owner === 'player' && unit.moves > 0 && !unit.attacked).length;
+    $('emp-techs').textContent = `${p.techs.size} / ${MiniCiv.TECHS.length}`;
     renderInventory();
     const isLevelOne = game.mapSizeKey === 'level1';
     const isLevelTwo = game.mapSizeKey === 'level2';
@@ -652,6 +707,12 @@ window.MiniCiv = window.MiniCiv || {};
     $('start-overlay').classList.add('hidden');
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
+    $('bottom-center').classList.remove('hidden');
+    readyCycleIdx = 0;
+    $('zoom-label').textContent = `${Math.round(game.cam.zoom * 100)}%`;
+    $('btn-toggle-grid').classList.toggle('active', renderer.showGrid);
+    $('btn-toggle-grid').setAttribute('aria-pressed', String(renderer.showGrid));
+    updateHoverStatus(null);
     updateUI();
     const welcome = mapSize === 'level1'
       ? `Level 1: Complete every settlement objective within ${MiniCiv.TURN_LIMIT} turns while protecting your capital.`
@@ -661,12 +722,29 @@ window.MiniCiv = window.MiniCiv || {};
     showToast(welcome);
   }
 
+  function restartCurrentGame() {
+    if (!started) return;
+    const mapName = game.mapSizeKey === 'level1'
+      ? 'Level 1: Frontier'
+      : (game.mapSizeKey === 'level2' ? 'Level 2: Twin Groves' : `Random ${game.mapSizeKey}`);
+    if (!window.confirm(`Restart ${mapName}? Your current progress will be lost.`)) return;
+    $('opt-map-size').value = game.mapSizeKey;
+    $('opt-difficulty').value = game.difficulty;
+    startNewGame();
+  }
+
   $('btn-start').addEventListener('click', startNewGame);
   $('btn-play-again').addEventListener('click', startNewGame);
+  $('btn-restart-current').addEventListener('click', restartCurrentGame);
   $('btn-restart').addEventListener('click', () => {
     $('start-overlay').classList.remove('hidden');
   });
 
+  $('btn-center-capital').addEventListener('click', centerOnCapital);
+  $('btn-next-unit').addEventListener('click', cycleReadyUnit);
+  $('btn-toggle-grid').addEventListener('click', toggleGrid);
+  $('btn-zoom-out').addEventListener('click', () => changeZoom(0.89));
+  $('btn-zoom-in').addEventListener('click', () => changeZoom(1.12));
   $('btn-end-turn').addEventListener('click', () => game.endTurn());
   $('btn-inventory').addEventListener('click', toggleInventory);
   $('btn-close-sel').addEventListener('click', () => game.clearSelection());
@@ -709,8 +787,14 @@ window.MiniCiv = window.MiniCiv || {};
   });
 
   window.addEventListener('pointermove', e => {
-    const pos = renderer.screenToTile(game, e.clientX, e.clientY);
-    renderer.hoverTile = { x: pos.x, y: pos.y };
+    if (e.target === canvas) {
+      const pos = renderer.screenToTile(game, e.clientX, e.clientY);
+      renderer.hoverTile = { x: pos.x, y: pos.y };
+      updateHoverStatus(renderer.hoverTile);
+    } else if (!dragging) {
+      renderer.hoverTile = null;
+      updateHoverStatus(null);
+    }
 
     if (miniDragging) {
       panMinimap(e);
@@ -743,9 +827,7 @@ window.MiniCiv = window.MiniCiv || {};
 
   canvas.addEventListener('wheel', e => {
     e.preventDefault();
-    const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    game.cam.zoom = Math.max(0.55, Math.min(1.85, game.cam.zoom * factor));
-    clampCamera();
+    changeZoom(e.deltaY < 0 ? 1.12 : 0.89);
   }, { passive: false });
 
   // Minimap events
@@ -796,6 +878,10 @@ window.MiniCiv = window.MiniCiv || {};
       toggleInventory();
     } else if (e.key.toLowerCase() === 'f') {
       game.settleWithSelectedUnit();
+    } else if (e.key.toLowerCase() === 'c') {
+      centerOnCapital();
+    } else if (e.key.toLowerCase() === 'g') {
+      toggleGrid();
     } else if (e.key === 'Tab') {
       e.preventDefault();
       cycleReadyUnit();

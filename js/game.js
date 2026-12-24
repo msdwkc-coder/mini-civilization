@@ -351,6 +351,10 @@ window.MiniCiv = window.MiniCiv || {};
         moves: def.moves,
         maxMoves: def.moves,
         renderPath: [],
+        attackAnim: 0,
+        attackDirX: 0,
+        attackDirY: 0,
+        hitFlash: 0,
         attacked: false,
         charges: def.charges || 0,
       };
@@ -766,6 +770,7 @@ window.MiniCiv = window.MiniCiv || {};
     applyHazardCollision(unit, hazard, damage, position = unit) {
       if (!unit || unit.hp <= 0) return;
       unit.hp = Math.max(0, unit.hp - damage);
+      unit.hitFlash = 0.24;
       this.addFloatingText(position.x, position.y, `-${damage}`, '#ffad4d');
       this.spawnBurst(position.x, position.y, '#ff9c43', 8);
 
@@ -822,6 +827,10 @@ window.MiniCiv = window.MiniCiv || {};
       const jitter = 0.9 + Math.random() * 0.2;
       attacker.attacked = true;
       attacker.moves = 0;
+      const attackLength = Math.hypot(tx - attacker.x, ty - attacker.y) || 1;
+      attacker.attackDirX = (tx - attacker.x) / attackLength;
+      attacker.attackDirY = (ty - attacker.y) / attackLength;
+      attacker.attackAnim = 0.24;
 
       if (attacker.owner === 'player' || targetTile.visible.player) {
         this.sfx.attack();
@@ -833,6 +842,7 @@ window.MiniCiv = window.MiniCiv || {};
         const effectiveDef = dDef.def * (1 + terBonus);
         const dmg = Math.max(10, Math.round((aDef.atk * techBonus - effectiveDef * 0.42) * jitter));
         targetUnit.hp -= dmg;
+        targetUnit.hitFlash = 0.24;
         this.addFloatingText(tx, ty, `-${dmg}`, '#ff786e');
 
         if (targetUnit.hp <= 0) {
@@ -852,6 +862,7 @@ window.MiniCiv = window.MiniCiv || {};
           // Melee counter-attack
           const counter = Math.max(6, Math.round((dDef.def * 0.55 - aDef.def * 0.22) * (0.9 + Math.random() * 0.2)));
           attacker.hp -= counter;
+          attacker.hitFlash = 0.24;
           this.addFloatingText(attacker.x, attacker.y, `-${counter}`, '#ffb36b');
           if (attacker.hp <= 0) {
             this.units = this.units.filter(u => u.id !== attacker.id);
@@ -875,6 +886,7 @@ window.MiniCiv = window.MiniCiv || {};
           // City garrison returns fire against melee sieges
           const cityRetal = Math.round((10 + (targetCity.buildings.has('walls') ? 6 : 0)) * (0.85 + Math.random() * 0.3));
           attacker.hp -= cityRetal;
+          attacker.hitFlash = 0.24;
           this.addFloatingText(attacker.x, attacker.y, `-${cityRetal}`, '#ffb36b');
           if (attacker.hp <= 0) {
             this.units = this.units.filter(u => u.id !== attacker.id);
@@ -1566,6 +1578,8 @@ window.MiniCiv = window.MiniCiv || {};
       // Smooth unit interpolation
       const lerpFactor = Math.min(1, dt * 12);
       for (const u of this.units) {
+        u.attackAnim = Math.max(0, u.attackAnim - dt);
+        u.hitFlash = Math.max(0, u.hitFlash - dt);
         const waypoint = u.renderPath[0] || { x: u.x, y: u.y };
         u.renderX += (waypoint.x - u.renderX) * lerpFactor;
         u.renderY += (waypoint.y - u.renderY) * lerpFactor;

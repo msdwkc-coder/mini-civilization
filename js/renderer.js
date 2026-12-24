@@ -9,6 +9,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.mctx = minimapCanvas.getContext('2d');
       this.time = 0;
       this.hoverTile = null;
+      this.showGrid = true;
       this.viewW = window.innerWidth;
       this.viewH = window.innerHeight;
       this.resize();
@@ -74,9 +75,11 @@ window.MiniCiv = window.MiniCiv || {};
           const px = x * ts;
           const py = y * ts;
 
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
-          ctx.lineWidth = 1;
-          ctx.strokeRect(px, py, ts, ts);
+          if (this.showGrid) {
+            ctx.strokeStyle = 'rgba(0, 0, 0, 0.14)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px, py, ts, ts);
+          }
 
           if (tile.owner) {
             const fac = MiniCiv.FACTIONS[tile.owner];
@@ -763,8 +766,12 @@ window.MiniCiv = window.MiniCiv || {};
     drawUnit(ctx, game, unit, ts) {
       const def = MiniCiv.UNITS[unit.type];
       const fac = MiniCiv.FACTIONS[unit.owner];
-      const cx = (unit.renderX + 0.5) * ts;
-      const cy = (unit.renderY + 0.5) * ts;
+      const attackLunge = unit.attackAnim > 0
+        ? Math.sin((1 - unit.attackAnim / 0.24) * Math.PI) * 6
+        : 0;
+      const movementBob = unit.renderPath.length ? Math.sin(this.time * 18) * 2 : 0;
+      const cx = (unit.renderX + 0.5) * ts + unit.attackDirX * attackLunge;
+      const cy = (unit.renderY + 0.5) * ts - movementBob + unit.attackDirY * attackLunge;
       const isSelected = game.selectedUnitId === unit.id;
       const ready = unit.owner === 'player' && unit.moves > 0 && !unit.attacked;
 
@@ -797,6 +804,13 @@ window.MiniCiv = window.MiniCiv || {};
       ctx.strokeStyle = isSelected ? '#fff' : fac.border;
       ctx.lineWidth = 2;
       ctx.stroke();
+      if (unit.hitFlash > 0) {
+        ctx.strokeStyle = `rgba(255, 238, 214, ${Math.min(1, unit.hitFlash / 0.24)})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+        ctx.stroke();
+      }
 
       if (unit.owner === 'player') {
         this.drawPlayerSprite(ctx, cx, cy, unit);
