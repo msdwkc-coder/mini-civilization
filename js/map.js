@@ -164,6 +164,50 @@ window.MiniCiv = window.MiniCiv || {};
     return mapData;
   };
 
+  MiniCiv.generateLevelTwoMap = function () {
+    const mapData = MiniCiv.generateMap(28, 18);
+    placeLevelTwoObstacles(mapData);
+    return mapData;
+  };
+
+  function placeLevelTwoObstacles(mapData) {
+    const planned = [
+      [7, 4, 'tree'], [8, 4, 'tree'], [9, 5, 'rock'], [10, 4, 'tree'],
+      [12, 5, 'rock'], [14, 4, 'tree'], [15, 5, 'rock'], [17, 4, 'tree'],
+      [18, 5, 'tree'], [19, 4, 'rock'],
+      [7, 13, 'rock'], [8, 12, 'tree'], [9, 13, 'rock'], [10, 12, 'tree'],
+      [12, 13, 'tree'], [14, 12, 'rock'], [15, 13, 'tree'], [17, 12, 'rock'],
+      [18, 13, 'tree'], [19, 12, 'rock'],
+    ];
+    const starts = [mapData.pStart, mapData.aStart];
+    let placed = 0;
+    const midY = Math.floor(mapData.height / 2);
+
+    const place = (x, y, kind) => {
+      const tile = mapData.tiles[y] && mapData.tiles[y][x];
+      if (!tile || !MiniCiv.TERRAIN[tile.terrain].passable || tile.resource || tile.obstacle
+        || Math.abs(y - midY) <= 2
+        || starts.some(start => Math.hypot(x - start.x, y - start.y) < 3.5)) return false;
+      tile.obstacle = kind;
+      if (!hasLandRoute(mapData)) {
+        tile.obstacle = null;
+        return false;
+      }
+      placed++;
+      return true;
+    };
+
+    for (const [x, y, kind] of planned) place(x, y, kind);
+
+    for (let y = 2; y < mapData.height - 2 && placed < 22; y++) {
+      for (let x = 2; x < mapData.width - 2 && placed < 22; x++) {
+        if (Math.abs(y - midY) <= 2) continue;
+        const tile = mapData.tiles[y][x];
+        place(x, y, tile.terrain === 'forest' ? 'tree' : 'rock');
+      }
+    }
+  }
+
   function placeLevelOneObstacles(mapData) {
     const planned = [
       [8, 3, 'tree'], [9, 3, 'tree'], [8, 4, 'rock'],
@@ -174,31 +218,12 @@ window.MiniCiv = window.MiniCiv || {};
     const starts = [mapData.pStart, mapData.aStart];
     let placed = 0;
 
-    const hasRouteBetweenCapitals = () => {
-      const queue = [mapData.pStart];
-      const visited = new Set([`${mapData.pStart.x},${mapData.pStart.y}`]);
-      for (let i = 0; i < queue.length; i++) {
-        const current = queue[i];
-        if (current.x === mapData.aStart.x && current.y === mapData.aStart.y) return true;
-        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const x = current.x + dx;
-          const y = current.y + dy;
-          const tile = mapData.tiles[y] && mapData.tiles[y][x];
-          const key = `${x},${y}`;
-          if (!tile || tile.obstacle || !MiniCiv.TERRAIN[tile.terrain].passable || visited.has(key)) continue;
-          visited.add(key);
-          queue.push({ x, y });
-        }
-      }
-      return false;
-    };
-
     const place = (x, y, kind) => {
       const tile = mapData.tiles[y] && mapData.tiles[y][x];
       if (!tile || !MiniCiv.TERRAIN[tile.terrain].passable || tile.resource || tile.obstacle
         || starts.some(start => Math.hypot(x - start.x, y - start.y) < 3.5)) return false;
       tile.obstacle = kind;
-      if (!hasRouteBetweenCapitals()) {
+      if (!hasLandRoute(mapData)) {
         tile.obstacle = null;
         return false;
       }
@@ -214,6 +239,25 @@ window.MiniCiv = window.MiniCiv || {};
         place(x, y, tile.terrain === 'forest' ? 'tree' : 'rock');
       }
     }
+  }
+
+  function hasLandRoute(mapData) {
+    const queue = [mapData.pStart];
+    const visited = new Set([`${mapData.pStart.x},${mapData.pStart.y}`]);
+    for (let i = 0; i < queue.length; i++) {
+      const current = queue[i];
+      if (current.x === mapData.aStart.x && current.y === mapData.aStart.y) return true;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = current.x + dx;
+        const y = current.y + dy;
+        const tile = mapData.tiles[y] && mapData.tiles[y][x];
+        const key = `${x},${y}`;
+        if (!tile || tile.obstacle || !MiniCiv.TERRAIN[tile.terrain].passable || visited.has(key)) continue;
+        visited.add(key);
+        queue.push({ x, y });
+      }
+    }
+    return false;
   }
 
   function findBestStart(tiles, width, height, targetX, targetY, avoid = null) {

@@ -61,7 +61,10 @@ window.MiniCiv = window.MiniCiv || {};
 
     reset(mapSizeKey = 'medium', difficulty = 'normal') {
       const isLevelOne = mapSizeKey === 'level1';
-      const size = isLevelOne ? MiniCiv.MAP_SIZES.small : (MiniCiv.MAP_SIZES[mapSizeKey] || MiniCiv.MAP_SIZES.medium);
+      const isLevelTwo = mapSizeKey === 'level2';
+      const size = isLevelOne
+        ? MiniCiv.MAP_SIZES.small
+        : (isLevelTwo ? MiniCiv.MAP_SIZES.medium : (MiniCiv.MAP_SIZES[mapSizeKey] || MiniCiv.MAP_SIZES.medium));
       this.mapSizeKey = mapSizeKey;
       this.difficulty = difficulty;
       this.nextId = 1;
@@ -72,7 +75,9 @@ window.MiniCiv = window.MiniCiv || {};
 
       const mapData = isLevelOne
         ? MiniCiv.generateLevelOneMap()
-        : MiniCiv.generateMap(size.w, size.h);
+        : (isLevelTwo
+          ? MiniCiv.generateLevelTwoMap()
+          : MiniCiv.generateMap(size.w, size.h));
       this.width = mapData.width;
       this.height = mapData.height;
       this.tiles = mapData.tiles;
@@ -116,6 +121,13 @@ window.MiniCiv = window.MiniCiv || {};
       if (difficulty === 'hard') {
         this.spawnNear(mapData.aStart.x, mapData.aStart.y, 'warrior', 'ai');
         this.factions.ai.gold += 60;
+      }
+      if (isLevelTwo) {
+        this.factions.ai.techs.add('agriculture');
+        this.factions.ai.techs.add('archery');
+        this.factions.ai.gold += 100;
+        this.spawnNear(mapData.aStart.x, mapData.aStart.y, 'warrior', 'ai');
+        this.spawnNear(mapData.aStart.x, mapData.aStart.y, 'archer', 'ai');
       }
 
       this.updateVision('player');

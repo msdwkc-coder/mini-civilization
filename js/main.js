@@ -560,9 +560,12 @@ window.MiniCiv = window.MiniCiv || {};
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
     updateUI();
-    showToast(mapSize === 'level1'
+    const welcome = mapSize === 'level1'
       ? 'Level 1: Complete every settlement objective while protecting your capital.'
-      : 'Welcome! Select your units to explore or click your capital to build.');
+      : (mapSize === 'level2'
+        ? 'Level 2: The Crimson Empire starts with Archery and veteran guards. Secure the Twin Groves and capture its capital or reach 200 score.'
+        : 'Welcome! Select your units to explore or click your capital to build.');
+    showToast(welcome);
   }
 
   $('btn-start').addEventListener('click', startNewGame);
