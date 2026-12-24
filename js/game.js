@@ -69,6 +69,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.difficulty = difficulty;
       this.nextId = 1;
       this.turn = 1;
+      this.turnsRemaining = MiniCiv.TURN_LIMIT;
       this.phase = 'playing'; // 'playing' | 'victory' | 'defeat'
       this.winner = null;
       this.winReason = '';
@@ -1074,8 +1075,17 @@ window.MiniCiv = window.MiniCiv || {};
       if (this.phase !== 'playing') return;
 
       this.runAI();
+      this.turnsRemaining = Math.max(0, this.turnsRemaining - 1);
+      if (this.phase !== 'playing') {
+        this.emitUI();
+        return;
+      }
       this.checkVictory();
       if (this.phase !== 'playing') return;
+      if (this.turnsRemaining === 0) {
+        this.endGame('defeat', `Your civilization did not achieve victory within ${MiniCiv.TURN_LIMIT} turns.`);
+        return;
+      }
 
       this.turn += 1;
 

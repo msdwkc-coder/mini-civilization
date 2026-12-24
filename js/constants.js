@@ -9,6 +9,7 @@ MiniCiv.MAP_SIZES = {
 };
 
 MiniCiv.SCORE_VICTORY = 200;
+MiniCiv.TURN_LIMIT = 50;
 
 MiniCiv.OBSTACLES = {
   tree: { id: 'tree', name: 'Dense Trees', icon: '🌲' },

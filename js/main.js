@@ -75,18 +75,27 @@ window.MiniCiv = window.MiniCiv || {};
     $('stat-sci-rate').textContent = '+' + rates.sci;
     $('stat-cities').textContent = pCities.length;
     $('stat-turn').textContent = game.turn;
+    $('stat-turns-left').textContent = game.turnsRemaining;
+    const countdown = $('turn-countdown');
+    countdown.classList.toggle('urgent', game.turnsRemaining <= 10);
+    countdown.setAttribute('aria-label', `${game.turnsRemaining} turns remaining`);
+    countdown.title = `${game.turnsRemaining} turns remaining before the ${MiniCiv.TURN_LIMIT}-turn limit`;
+    $('stat-score').textContent = game.getFactionScore('player');
+    $('emp-rival-score').textContent = game.getFactionScore('ai');
     renderInventory();
     const isLevelOne = game.mapSizeKey === 'level1';
     const isLevelTwo = game.mapSizeKey === 'level2';
     const hasLevelObjectives = isLevelOne || isLevelTwo;
     $('btn-objectives').classList.toggle('hidden', !hasLevelObjectives);
-    $('stat-score').parentElement.classList.toggle('hidden', hasLevelObjectives);
+    $('stat-score-goal').classList.toggle('hidden', hasLevelObjectives);
+    $('score-pill').title = hasLevelObjectives ? 'Your Empire Score' : 'Empire Score (reach 200 to win)';
     $('help-goal').innerHTML = isLevelOne
-      ? '<strong>Goal:</strong> Complete all five settlement development objectives in Level 1 while protecting your capital.'
+      ? `<strong>Goal:</strong> Complete all five settlement development objectives in Level 1 within ${MiniCiv.TURN_LIMIT} turns while protecting your capital.`
       : (isLevelTwo
-        ? '<strong>Goal:</strong> Complete both Level 2 targets: capture the Crimson capital and build an Academy in your capital. Watch the moving hazards: they advance one tile at the end of each turn and damage units on contact.'
-        : '<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire\'s capital — or reach <strong>200 Empire Score</strong> first.');
+        ? `<strong>Goal:</strong> Complete both Level 2 targets within ${MiniCiv.TURN_LIMIT} turns: capture the Crimson capital and build an Academy in your capital. Watch the moving hazards: they advance one tile at the end of each turn and damage units on contact.`
+        : `<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire's capital — or reach <strong>200 Empire Score</strong> first. Win within ${MiniCiv.TURN_LIMIT} turns.`);
     renderObjectives();
+    renderGameProgress(isLevelOne, isLevelTwo);
 
     // Tech button
     if (p.currentTech) {
@@ -162,6 +171,36 @@ window.MiniCiv = window.MiniCiv || {};
         <span class="objective-progress">${objective.progress}/${objective.target}</span>
       </li>
     `).join('');
+  }
+
+  function renderGameProgress(isLevelOne, isLevelTwo) {
+    let label = 'Score to victory';
+    let value;
+    let progress;
+    let progressText;
+
+    if (isLevelOne || isLevelTwo) {
+      const objectives = isLevelOne
+        ? game.getLevelOneObjectives()
+        : game.getLevelTwoObjectives();
+      const completed = objectives.filter(objective => objective.complete).length;
+      label = isLevelOne ? 'Objectives' : 'Targets';
+      value = `${completed}/${objectives.length}`;
+      progress = (completed / objectives.length) * 100;
+      progressText = `${completed} of ${objectives.length} ${label.toLowerCase()} complete`;
+    } else {
+      const score = game.getFactionScore('player');
+      value = `${Math.min(score, MiniCiv.SCORE_VICTORY)}/${MiniCiv.SCORE_VICTORY}`;
+      progress = Math.min(100, (score / MiniCiv.SCORE_VICTORY) * 100);
+      progressText = `${score} of ${MiniCiv.SCORE_VICTORY} Empire Score`;
+    }
+
+    $('game-progress-label').textContent = label;
+    $('game-progress-value').textContent = value;
+    $('game-progress-fill').style.width = `${progress}%`;
+    $('game-progress-track').setAttribute('aria-label', `${label}: ${value}`);
+    $('game-progress-track').setAttribute('aria-valuenow', String(Math.round(progress)));
+    $('game-progress-track').setAttribute('aria-valuetext', progressText);
   }
 
   function renderSelectionPanel() {
@@ -576,10 +615,10 @@ window.MiniCiv = window.MiniCiv || {};
     $('bottom-right').classList.remove('hidden');
     updateUI();
     const welcome = mapSize === 'level1'
-      ? 'Level 1: Complete every settlement objective while protecting your capital.'
+      ? `Level 1: Complete every settlement objective within ${MiniCiv.TURN_LIMIT} turns while protecting your capital.`
       : (mapSize === 'level2'
-        ? 'Level 2: Capture the Crimson capital and build an Academy in your capital. Both targets are required. Watch the marked hazards sweep the bridge each turn.'
-        : 'Welcome! Select your units to explore or click your capital to build.');
+        ? `Level 2: Capture the Crimson capital and build an Academy in your capital within ${MiniCiv.TURN_LIMIT} turns. Both targets are required. Watch the marked hazards sweep the bridge each turn.`
+        : `Welcome! You have ${MiniCiv.TURN_LIMIT} turns to win. Select your units to explore or click your capital to build.`);
     showToast(welcome);
   }
 
