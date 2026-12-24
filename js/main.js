@@ -401,8 +401,17 @@ window.MiniCiv = window.MiniCiv || {};
     const list = $('tech-list');
     list.innerHTML = '';
     const p = game.factions.player;
+    let activeStage = null;
 
     MiniCiv.TECHS.forEach(t => {
+      if (t.stage !== activeStage) {
+        const heading = document.createElement('h3');
+        heading.className = 'tech-stage-heading';
+        heading.textContent = MiniCiv.TECH_STAGES[t.stage];
+        list.appendChild(heading);
+        activeStage = t.stage;
+      }
+
       const done = p.techs.has(t.id);
       const active = p.currentTech === t.id;
       const unlocked = t.req.every(r => p.techs.has(r));

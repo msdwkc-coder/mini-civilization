@@ -166,37 +166,43 @@ MiniCiv.BUILDINGS = {
   },
 };
 
+MiniCiv.TECH_STAGES = {
+  1: 'Stage I · Settlement Foundations',
+  2: 'Stage II · Civic Development',
+  3: 'Stage III · Advanced Craft',
+};
+
 MiniCiv.TECHS = [
   {
-    id: 'agriculture', name: 'Agriculture', cost: 16, req: [],
-    icon: '🌾', effect: 'Unlocks Granary. +1 Food from Farms.',
+    id: 'agriculture', name: 'Agriculture', cost: 16, req: [], stage: 1,
+    icon: '🌾', effect: 'Unlocks Granary. +1 Food per city and from Farms.',
   },
   {
-    id: 'mining', name: 'Mining', cost: 18, req: [],
+    id: 'mining', name: 'Mining', cost: 18, req: [], stage: 1,
     icon: '⛏️', effect: 'Unlocks Mine & Workshop.',
   },
   {
-    id: 'archery', name: 'Archery', cost: 22, req: [],
+    id: 'archery', name: 'Archery', cost: 22, req: [], stage: 1,
     icon: '🏹', effect: 'Unlocks Archer ranged unit.',
   },
   {
-    id: 'writing', name: 'Writing', cost: 28, req: ['agriculture'],
+    id: 'writing', name: 'Writing', cost: 28, req: ['agriculture'], stage: 2,
     icon: '📜', effect: 'Unlocks Library (+4 Science).',
   },
   {
-    id: 'currency', name: 'Currency', cost: 32, req: ['mining'],
+    id: 'currency', name: 'Currency', cost: 32, req: ['mining'], stage: 2,
     icon: '🪙', effect: 'Unlocks Market & Trading Post.',
   },
   {
-    id: 'masonry', name: 'Masonry', cost: 34, req: ['mining'],
+    id: 'masonry', name: 'Masonry', cost: 34, req: ['mining'], stage: 2,
     icon: '🧱', effect: 'Unlocks Stone Walls for cities.',
   },
   {
-    id: 'bronzeWorking', name: 'Bronze Working', cost: 42, req: ['archery', 'mining'],
+    id: 'bronzeWorking', name: 'Bronze Working', cost: 42, req: ['archery', 'mining'], stage: 3,
     icon: '🛡️', effect: 'Unlocks Knight. +15% unit attack.',
   },
   {
-    id: 'engineering', name: 'Engineering', cost: 52, req: ['masonry', 'writing'],
+    id: 'engineering', name: 'Engineering', cost: 52, req: ['masonry', 'writing'], stage: 3,
     icon: '⚙️', effect: '+2 Production & +2 Science per city.',
   },
 ];

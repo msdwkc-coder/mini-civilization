@@ -620,6 +620,15 @@ html, body, #app {
   gap: 10px;
 }
 
+.tech-stage-heading {
+  grid-column: 1 / -1;
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid rgba(218, 191, 132, 0.28);
+  color: var(--gold);
+  font-size: 13px;
+  letter-spacing: 0.03em;
+}
+
 .tech-card {
   padding: 12px;
   border-radius: 10px;

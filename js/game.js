@@ -392,6 +392,8 @@ window.MiniCiv = window.MiniCiv || {};
         gold += yld.gold;
       }
 
+      if (faction.techs.has('agriculture')) food += 1;
+
       // Population bonus
       prod += Math.floor(city.pop * 0.8);
       gold += city.pop;
