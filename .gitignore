@@ -12,3 +12,6 @@ desktop.ini
 # Logs and temporary files
 *.log
 *.tmp
+
+# Local runtime-validation artifacts
+.tsupgrader/
