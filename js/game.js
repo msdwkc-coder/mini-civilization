@@ -101,7 +101,8 @@ window.MiniCiv = window.MiniCiv || {};
 
       // Spawn starting capitals & units
       this.foundCity(mapData.pStart.x, mapData.pStart.y, 'player', true);
-      this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'warrior', 'player');
+      const playerLeader = this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'warrior', 'player');
+      if (playerLeader) playerLeader.isLeader = true;
       this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'scout', 'player');
       this.spawnNear(mapData.pStart.x, mapData.pStart.y, 'builder', 'player');
 
@@ -115,7 +116,10 @@ window.MiniCiv = window.MiniCiv || {};
 
       this.updateVision('player');
       this.updateVision('ai');
-      this.selectTile(mapData.pStart.x, mapData.pStart.y);
+      this.selectTile(
+        playerLeader ? playerLeader.x : mapData.pStart.x,
+        playerLeader ? playerLeader.y : mapData.pStart.y,
+      );
       this.emitUI();
     }
 

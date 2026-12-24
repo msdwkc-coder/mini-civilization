@@ -444,11 +444,14 @@ window.MiniCiv = window.MiniCiv || {};
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      // Icon
-      ctx.font = '18px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(def.icon, cx, cy + 1);
+      if (unit.owner === 'player') {
+        this.drawPlayerSprite(ctx, cx, cy, unit);
+      } else {
+        ctx.font = '18px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(def.icon, cx, cy + 1);
+      }
 
       // HP bar
       const pct = Math.max(0, unit.hp / unit.maxHp);
@@ -468,6 +471,140 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.font = 'bold 10px "Segoe UI", sans-serif';
         ctx.fillText(String(unit.charges), cx + 14, cy + 12.5);
       }
+    }
+
+    drawPlayerSprite(ctx, cx, cy, unit) {
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      // Cloak and tunic
+      ctx.fillStyle = unit.isLeader ? '#164d7b' : '#1c3e60';
+      ctx.strokeStyle = '#9bd5ff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-10, -5);
+      ctx.lineTo(-7, -9);
+      ctx.lineTo(0, -6);
+      ctx.lineTo(7, -9);
+      ctx.lineTo(10, -5);
+      ctx.lineTo(8, 10);
+      ctx.lineTo(0, 15);
+      ctx.lineTo(-8, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#3c91e6';
+      ctx.beginPath();
+      ctx.moveTo(-6, -4);
+      ctx.lineTo(6, -4);
+      ctx.lineTo(5, 8);
+      ctx.lineTo(-5, 8);
+      ctx.closePath();
+      ctx.fill();
+
+      // Boots, arms, and face
+      ctx.strokeStyle = '#242b34';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-3, 10);
+      ctx.lineTo(-4, 14);
+      ctx.moveTo(3, 10);
+      ctx.lineTo(4, 14);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#d8ad83';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-7, -3);
+      ctx.lineTo(-10, 4);
+      ctx.moveTo(7, -3);
+      ctx.lineTo(10, 3);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e9bd91';
+      ctx.beginPath();
+      ctx.arc(0, -10, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#493528';
+      ctx.beginPath();
+      ctx.arc(0, -12, 5.5, Math.PI, Math.PI * 2);
+      ctx.lineTo(5, -10);
+      ctx.lineTo(-5, -10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Unit equipment gives each player unit its own silhouette.
+      ctx.strokeStyle = '#e8e5d7';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      if (unit.type === 'archer') {
+        ctx.beginPath();
+        ctx.arc(11, -1, 6, -Math.PI / 2, Math.PI / 2);
+        ctx.moveTo(11, -7);
+        ctx.lineTo(11, 5);
+        ctx.stroke();
+      } else if (unit.type === 'builder') {
+        ctx.strokeStyle = '#8b5a2b';
+        ctx.beginPath();
+        ctx.moveTo(10, 4);
+        ctx.lineTo(13, -9);
+        ctx.stroke();
+        ctx.strokeStyle = '#d8d1bd';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(10, -8);
+        ctx.lineTo(16, -8);
+        ctx.stroke();
+      } else if (unit.type === 'settler') {
+        ctx.strokeStyle = '#d9c58f';
+        ctx.beginPath();
+        ctx.moveTo(11, 5);
+        ctx.lineTo(11, -13);
+        ctx.stroke();
+        ctx.fillStyle = '#f0c45c';
+        ctx.beginPath();
+        ctx.moveTo(12, -13);
+        ctx.lineTo(17, -10);
+        ctx.lineTo(12, -7);
+        ctx.closePath();
+        ctx.fill();
+      } else if (unit.type === 'knight') {
+        ctx.fillStyle = '#c9d7e2';
+        ctx.strokeStyle = '#e8e5d7';
+        ctx.fillRect(9, -4, 7, 9);
+        ctx.strokeRect(9, -4, 7, 9);
+      } else if (unit.type === 'scout') {
+        ctx.strokeStyle = '#9bd5ff';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(-2, -15);
+        ctx.quadraticCurveTo(3, -21, 7, -16);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(10, 4);
+        ctx.lineTo(15, -12);
+        ctx.moveTo(12, -1);
+        ctx.lineTo(8, -4);
+        ctx.stroke();
+      }
+
+      if (unit.isLeader) {
+        ctx.fillStyle = '#ffe07d';
+        ctx.beginPath();
+        ctx.moveTo(-5, -16);
+        ctx.lineTo(-4, -20);
+        ctx.lineTo(-1, -17);
+        ctx.lineTo(1, -21);
+        ctx.lineTo(4, -17);
+        ctx.lineTo(5, -16);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
     }
 
     renderMinimap(game) {

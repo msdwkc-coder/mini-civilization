@@ -135,7 +135,9 @@ window.MiniCiv = window.MiniCiv || {};
     if (unit && (!city || game.selectedUnitId)) {
       const def = MiniCiv.UNITS[unit.type];
       const fac = MiniCiv.FACTIONS[unit.owner];
-      $('sel-title').textContent = `${def.icon} ${def.name}`;
+      $('sel-title').textContent = unit.isLeader
+        ? `👑 Commander`
+        : `${def.icon} ${def.name}`;
       $('sel-subtitle').textContent = `${fac.name} · (${unit.x}, ${unit.y})`;
 
       const hpPct = Math.round((unit.hp / unit.maxHp) * 100);
