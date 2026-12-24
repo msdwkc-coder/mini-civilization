@@ -124,10 +124,11 @@ window.MiniCiv = window.MiniCiv || {};
       this.emitUI();
     }
 
-    canPlaceBuildingAt(cityId, x, y) {
+    canPlaceBuildingAt(cityId, x, y, buildingId = null) {
       const city = this.getCity(cityId);
       const tile = this.getTile(x, y);
-      return !!city && !!tile
+      const building = buildingId ? MiniCiv.BUILDINGS[buildingId] : null;
+      const validTile = !!city && !!tile
         && tile.owner === city.owner
         && tile.cityId === city.id
         && MiniCiv.TERRAIN[tile.terrain].passable
@@ -135,17 +136,21 @@ window.MiniCiv = window.MiniCiv || {};
         && !this.getUnitAt(x, y)
         && !tile.resource
         && !tile.improvement
-        && !tile.buildingId
         && !tile.constructionId;
+      if (!validTile) return false;
+      if (building && building.upgradeFrom) {
+        return tile.buildingId === building.upgradeFrom && city.buildings.has(building.upgradeFrom);
+      }
+      return !tile.buildingId;
     }
 
-    findBuildingPlacementTile(city) {
+    findBuildingPlacementTile(city, buildingId = null) {
       if (!city) return null;
       let nearest = null;
       let nearestDistance = Infinity;
       for (let y = 0; y < this.height; y++) {
         for (let x = 0; x < this.width; x++) {
-          if (!this.canPlaceBuildingAt(city.id, x, y)) continue;
+          if (!this.canPlaceBuildingAt(city.id, x, y, buildingId)) continue;
           const distance = Math.hypot(x - city.x, y - city.y);
           if (distance < nearestDistance) {
             nearest = this.getTile(x, y);
@@ -162,13 +167,17 @@ window.MiniCiv = window.MiniCiv || {};
       if (!city || city.owner !== 'player' || !building
         || city.buildings.has(buildingId)
         || (building.tech && !this.factions.player.techs.has(building.tech))) return;
-      if (!this.findBuildingPlacementTile(city)) {
-        this.toast(`No open tile in ${city.name}'s territory for a building.`);
+      if (!this.findBuildingPlacementTile(city, buildingId)) {
+        this.toast(building.upgradeFrom
+          ? `Build ${MiniCiv.BUILDINGS[building.upgradeFrom].name} in ${city.name} before upgrading it.`
+          : `No open tile in ${city.name}'s territory for a building.`);
         return;
       }
 
       this.pendingBuildingPlacement = { cityId, buildingId };
-      this.toast(`Choose an open tile in ${city.name} to place ${building.name}.`);
+      this.toast(building.upgradeFrom
+        ? `Choose ${city.name}'s ${MiniCiv.BUILDINGS[building.upgradeFrom].name} to upgrade to ${building.name}.`
+        : `Choose an open tile in ${city.name} to place ${building.name}.`);
       this.emitUI();
     }
 
@@ -181,8 +190,8 @@ window.MiniCiv = window.MiniCiv || {};
     placeBuildingAt(x, y) {
       const placement = this.pendingBuildingPlacement;
       if (!placement) return false;
-      if (!this.canPlaceBuildingAt(placement.cityId, x, y)) {
-        this.toast('Choose an open tile in the selected city’s territory.');
+      if (!this.canPlaceBuildingAt(placement.cityId, x, y, placement.buildingId)) {
+        this.toast('Choose a highlighted building site in the selected city’s territory.');
         return false;
       }
 
@@ -869,7 +878,7 @@ window.MiniCiv = window.MiniCiv || {};
       const faction = this.factions.player;
       const tech = MiniCiv.TECH_MAP[techId];
       if (!tech || faction.techs.has(techId)) return;
-      const unlocked = tech.req.every(r => faction.techs.has(r));
+      const unlocked = MiniCiv.isTechUnlocked(faction, tech);
       if (!unlocked) return;
       faction.currentTech = techId;
       this.sfx.click();
@@ -939,7 +948,8 @@ window.MiniCiv = window.MiniCiv || {};
             this.toast(`✨ Researched ${tech.name}!`);
           }
           // Auto-pick next available tech
-          const next = MiniCiv.TECHS.find(t => !faction.techs.has(t.id) && t.req.every(r => faction.techs.has(r)));
+          const next = MiniCiv.TECHS.find(t =>
+            !faction.techs.has(t.id) && MiniCiv.isTechUnlocked(faction, t));
           faction.currentTech = next ? next.id : null;
         }
       }
@@ -976,19 +986,30 @@ window.MiniCiv = window.MiniCiv || {};
                 this.addFloatingText(spawned.x, spawned.y, `+${MiniCiv.UNITS[item.id].name}`, '#8ad0ff');
               }
             } else {
+              const b = MiniCiv.BUILDINGS[item.id];
+              const previousBuilding = b.upgradeFrom
+                ? MiniCiv.BUILDINGS[b.upgradeFrom]
+                : null;
+              if (previousBuilding) {
+                city.buildings.delete(previousBuilding.id);
+                const defenseIncrease = b.defense - previousBuilding.defense;
+                city.maxHp += defenseIncrease;
+                city.hp = Math.min(city.maxHp, city.hp + defenseIncrease);
+              }
               city.buildings.add(item.id);
               const site = this.getTile(item.x, item.y) || this.findBuildingPlacementTile(city);
               if (site) {
                 site.buildingId = item.id;
                 site.constructionId = null;
               }
-              const b = MiniCiv.BUILDINGS[item.id];
-              if (b.defense) {
+              if (b.defense && !previousBuilding) {
                 city.maxHp += b.defense;
                 city.hp += b.defense;
               }
               if (owner === 'player') {
-                this.toast(`🏗️ ${city.name} built ${b.name}!`);
+                this.toast(previousBuilding
+                  ? `🏗️ ${city.name} upgraded ${previousBuilding.name} to ${b.name}!`
+                  : `🏗️ ${city.name} built ${b.name}!`);
                 this.addFloatingText(city.x, city.y, `+${b.name}`, '#f7d883');
               }
             }

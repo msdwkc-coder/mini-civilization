@@ -154,15 +154,30 @@ MiniCiv.BUILDINGS = {
     food: 0, prod: 0, gold: 0, sci: 4, defense: 0, tech: 'writing',
     desc: '+4 Science per turn.',
   },
+  academy: {
+    id: 'academy', name: 'Academy', icon: '🎓', costProd: 44,
+    food: 0, prod: 0, gold: 0, sci: 7, defense: 0, tech: 'writing',
+    upgradeFrom: 'library', desc: 'Upgrades a Library to +7 Science per turn.',
+  },
   market: {
     id: 'market', name: 'Market', icon: '🪙', costProd: 30,
     food: 0, prod: 0, gold: 5, sci: 0, defense: 0, tech: 'currency',
     desc: '+5 Gold per turn.',
   },
+  bank: {
+    id: 'bank', name: 'Bank', icon: '🏦', costProd: 42,
+    food: 0, prod: 0, gold: 8, sci: 0, defense: 0, tech: 'currency',
+    upgradeFrom: 'market', desc: 'Upgrades a Market to +8 Gold per turn.',
+  },
   walls: {
     id: 'walls', name: 'Stone Walls', icon: '🧱', costProd: 36,
     food: 0, prod: 0, gold: 0, sci: 0, defense: 50, tech: 'masonry',
     desc: '+50 City Max HP & stronger defense.',
+  },
+  citadel: {
+    id: 'citadel', name: 'Citadel', icon: '🏰', costProd: 50,
+    food: 0, prod: 0, gold: 0, sci: 0, defense: 80, tech: 'masonry',
+    upgradeFrom: 'walls', desc: 'Upgrades Stone Walls to +80 City Max HP & stronger defense.',
   },
 };
 
@@ -187,15 +202,15 @@ MiniCiv.TECHS = [
   },
   {
     id: 'writing', name: 'Writing', cost: 28, req: ['agriculture'], stage: 2,
-    icon: '📜', effect: 'Unlocks Library (+4 Science).',
+    icon: '📜', effect: 'Unlocks Library (+4 Science) and Academy (+7 Science upgrade).',
   },
   {
     id: 'currency', name: 'Currency', cost: 32, req: ['mining'], stage: 2,
-    icon: '🪙', effect: 'Unlocks Market & Trading Post.',
+    icon: '🪙', effect: 'Unlocks Market, Trading Post, and Bank (+8 Gold upgrade).',
   },
   {
     id: 'masonry', name: 'Masonry', cost: 34, req: ['mining'], stage: 2,
-    icon: '🧱', effect: 'Unlocks Stone Walls for cities.',
+    icon: '🧱', effect: 'Unlocks Stone Walls and Citadel (+80 City Max HP upgrade).',
   },
   {
     id: 'bronzeWorking', name: 'Bronze Working', cost: 42, req: ['archery', 'mining'], stage: 3,
@@ -206,6 +221,16 @@ MiniCiv.TECHS = [
     icon: '⚙️', effect: '+2 Production & +2 Science per city.',
   },
 ];
+
+MiniCiv.TECH_STAGE_REQUIREMENTS = {
+  2: ['agriculture', 'mining', 'archery'],
+};
+
+MiniCiv.isTechUnlocked = function (faction, tech) {
+  const stageRequirements = MiniCiv.TECH_STAGE_REQUIREMENTS[tech.stage] || [];
+  return tech.req.every(id => faction.techs.has(id))
+    && stageRequirements.every(id => faction.techs.has(id));
+};
 
 MiniCiv.TECH_MAP = {};
 MiniCiv.TECHS.forEach(t => { MiniCiv.TECH_MAP[t.id] = t; });

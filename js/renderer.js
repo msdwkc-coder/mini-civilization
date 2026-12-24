@@ -105,7 +105,12 @@ window.MiniCiv = window.MiniCiv || {};
         for (let y = minY; y <= maxY; y++) {
           for (let x = minX; x <= maxX; x++) {
             const tile = game.getTile(x, y);
-            if (!tile.explored.player || !game.canPlaceBuildingAt(game.pendingBuildingPlacement.cityId, x, y)) continue;
+            if (!tile.explored.player || !game.canPlaceBuildingAt(
+              game.pendingBuildingPlacement.cityId,
+              x,
+              y,
+              game.pendingBuildingPlacement.buildingId,
+            )) continue;
             ctx.fillStyle = 'rgba(88, 192, 122, 0.22)';
             ctx.fillRect(x * ts + 3, y * ts + 3, ts - 6, ts - 6);
             ctx.strokeStyle = 'rgba(146, 240, 171, 0.9)';
@@ -153,6 +158,7 @@ window.MiniCiv = window.MiniCiv || {};
           game.pendingBuildingPlacement.cityId,
           this.hoverTile.x,
           this.hoverTile.y,
+          game.pendingBuildingPlacement.buildingId,
         )) {
         this.drawPlacedBuilding(
           ctx,
@@ -175,7 +181,8 @@ window.MiniCiv = window.MiniCiv || {};
           if (!tile.explored.player) continue;
           if (tile.buildingId) {
             this.drawPlacedBuilding(ctx, tile, tile.buildingId);
-          } else if (tile.constructionId) {
+          }
+          if (tile.constructionId) {
             this.drawPlacedBuilding(ctx, tile, tile.constructionId, true);
           }
         }
@@ -571,15 +578,17 @@ window.MiniCiv = window.MiniCiv || {};
       ctx.save();
       if (underConstruction) ctx.globalAlpha = 0.62;
 
-      if (buildingId === 'walls') {
+      if (buildingId === 'walls' || buildingId === 'citadel') {
         ctx.fillStyle = '#837e70';
-        ctx.fillRect(px + 14, py + 18, 36, 29);
+        const wallInset = buildingId === 'citadel' ? 10 : 14;
+        ctx.fillRect(px + wallInset, py + 18, ts - wallInset * 2, 29);
         ctx.strokeStyle = '#d7d0bc';
         ctx.lineWidth = 3;
-        ctx.strokeRect(px + 14, py + 18, 36, 29);
+        ctx.strokeRect(px + wallInset, py + 18, ts - wallInset * 2, 29);
         ctx.fillStyle = '#b7b2a3';
-        for (let i = 0; i < 4; i++) {
-          ctx.fillRect(px + 16 + i * 10, py + 14, 6, 6);
+        const towerCount = buildingId === 'citadel' ? 5 : 4;
+        for (let i = 0; i < towerCount; i++) {
+          ctx.fillRect(px + wallInset + 2 + i * ((ts - wallInset * 2 - 6) / (towerCount - 1)), py + 14, 6, 6);
         }
         ctx.fillStyle = '#5c4a36';
         ctx.fillRect(px + 28, py + 36, 8, 11);

@@ -81,7 +81,7 @@ window.MiniCiv = window.MiniCiv || {};
     if (p.currentTech) {
       const t = MiniCiv.TECH_MAP[p.currentTech];
       const turnsLeft = rates.sci > 0 ? Math.max(1, Math.ceil((t.cost - p.techProgress) / rates.sci)) : '∞';
-      $('tech-btn-label').textContent = `${t.icon} ${t.name} (${turnsLeft}t)`;
+      $('tech-btn-label').textContent = `Stage ${t.stage} · ${t.icon} ${t.name} (${turnsLeft}t)`;
       $('tech-progress-fill').style.width = `${Math.min(100, (p.techProgress / t.cost) * 100)}%`;
     } else {
       $('tech-btn-label').textContent = p.techs.size === MiniCiv.TECHS.length
@@ -310,29 +310,51 @@ window.MiniCiv = window.MiniCiv || {};
             }
           });
 
-          const availBuildings = Object.values(MiniCiv.BUILDINGS).filter(b =>
-            !city.buildings.has(b.id) && (!b.tech || game.factions.player.techs.has(b.tech))
-          );
-          if (availBuildings.length) {
+          const buildingAvailable = b =>
+            !b.upgradeFrom
+            && !city.buildings.has(b.id)
+            && (!b.tech || game.factions.player.techs.has(b.tech));
+          const upgradeAvailable = b =>
+            !!b.upgradeFrom
+            && city.buildings.has(b.upgradeFrom)
+            && !city.buildings.has(b.id)
+            && (!b.tech || game.factions.player.techs.has(b.tech));
+          const addBuildingChoices = (buildings, labelText) => {
+            if (!buildings.length) return;
             const bLabel = document.createElement('div');
             bLabel.className = 'section-label';
-            bLabel.textContent = 'Buildings (Production Cost)';
+            bLabel.textContent = labelText;
             actions.appendChild(bLabel);
 
-            const canPlace = !!game.findBuildingPlacementTile(city);
-            availBuildings.forEach(b => {
+            buildings.forEach(b => {
+              const canPlace = !!game.findBuildingPlacementTile(city, b.id);
               const isCur = city.producing && city.producing.kind === 'building' && city.producing.id === b.id;
               const turns = Math.max(1, Math.ceil(b.costProd / Math.max(1, y.prod)));
-              const btn = makeActionBtn(`${b.icon} ${b.name}`, `${b.costProd}⚒ · ${turns}t`, !canPlace, () => {
-                game.beginBuildingPlacement(city.id, b.id);
-              });
+              const btn = makeActionBtn(
+                `${b.icon} ${b.name}`,
+                `${b.costProd}⚒ · ${turns}t`,
+                !canPlace,
+                () => {
+                  game.beginBuildingPlacement(city.id, b.id);
+                },
+              );
               btn.title = canPlace
                 ? `${b.desc} Cost: ${b.costProd} Production.`
-                : 'No open tile is available in this city’s territory.';
+                : (b.upgradeFrom && !city.buildings.has(b.upgradeFrom)
+                  ? `${b.name} needs a completed ${MiniCiv.BUILDINGS[b.upgradeFrom].name} in this city.`
+                  : 'No suitable building tile is available in this city’s territory.');
               if (isCur) btn.classList.add('active');
               actions.appendChild(btn);
             });
-          }
+          };
+          addBuildingChoices(
+            Object.values(MiniCiv.BUILDINGS).filter(buildingAvailable),
+            'Buildings (Production Cost)',
+          );
+          addBuildingChoices(
+            Object.values(MiniCiv.BUILDINGS).filter(upgradeAvailable),
+            'Building Upgrades',
+          );
         }
       }
       return;
@@ -407,20 +429,32 @@ window.MiniCiv = window.MiniCiv || {};
       if (t.stage !== activeStage) {
         const heading = document.createElement('h3');
         heading.className = 'tech-stage-heading';
-        heading.textContent = MiniCiv.TECH_STAGES[t.stage];
+        const stageRequirements = MiniCiv.TECH_STAGE_REQUIREMENTS[t.stage] || [];
+        const stageUnlocked = stageRequirements.every(id => p.techs.has(id));
+        heading.textContent = stageRequirements.length && !stageUnlocked
+          ? `${MiniCiv.TECH_STAGES[t.stage]} · Locked until Stage I is complete`
+          : MiniCiv.TECH_STAGES[t.stage];
         list.appendChild(heading);
         activeStage = t.stage;
       }
 
       const done = p.techs.has(t.id);
       const active = p.currentTech === t.id;
-      const unlocked = t.req.every(r => p.techs.has(r));
+      const unlocked = MiniCiv.isTechUnlocked(p, t);
+      const stageRequirements = MiniCiv.TECH_STAGE_REQUIREMENTS[t.stage] || [];
+      const stageUnlocked = stageRequirements.every(id => p.techs.has(id));
 
       const card = document.createElement('div');
       card.className = 'tech-card' + (done ? ' done' : '') + (active ? ' active' : '') + (!unlocked && !done ? ' locked' : '');
       const status = done
         ? '✅ Researched'
-        : (active ? `⏳ ${p.techProgress}/${t.cost} Science` : (unlocked ? `Cost: ${t.cost} Science` : `Needs: ${t.req.map(r => MiniCiv.TECH_MAP[r].name).join(', ')}`));
+        : (active
+          ? `⏳ ${p.techProgress}/${t.cost} Science`
+          : (unlocked
+            ? `Cost: ${t.cost} Science`
+            : (!stageUnlocked
+              ? `Locked · Complete ${MiniCiv.TECH_STAGES[t.stage - 1]}`
+              : `Needs: ${t.req.map(r => MiniCiv.TECH_MAP[r].name).join(', ')}`)));
       card.innerHTML = `
         <div class="tech-title">${t.icon} ${t.name}</div>
         <div class="tech-cost">${status}</div>
