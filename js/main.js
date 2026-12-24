@@ -94,6 +94,7 @@ window.MiniCiv = window.MiniCiv || {};
       : (isLevelTwo
         ? `<strong>Goal:</strong> Complete both Level 2 targets within ${MiniCiv.TURN_LIMIT} turns: capture the Crimson capital and build an Academy in your capital. Watch the moving hazards: they advance one tile at the end of each turn and damage units on contact.`
         : `<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire's capital — or reach <strong>200 Empire Score</strong> first. Win within ${MiniCiv.TURN_LIMIT} turns.`);
+    renderVictoryConditions(isLevelOne, isLevelTwo);
     renderObjectives();
     renderGameProgress(isLevelOne, isLevelTwo);
 
@@ -131,11 +132,26 @@ window.MiniCiv = window.MiniCiv || {};
       $('go-emblem').textContent = win ? '👑' : '💀';
       $('go-title').textContent = win ? 'Victory!' : 'Defeat';
       $('go-reason').textContent = game.winReason;
+      $('go-condition-label').textContent = win ? 'Victory condition' : 'Defeat condition';
+      $('go-condition').textContent = game.endCondition;
+      $('go-condition').classList.toggle('victory', win);
+      $('go-condition').classList.toggle('defeat', !win);
+      $('go-title').classList.toggle('victory', win);
+      $('go-title').classList.toggle('defeat', !win);
+      const progressState = getGameProgress(isLevelOne, isLevelTwo);
+      const aCities = game.cities.filter(city => city.owner === 'ai').length;
+      const mapName = isLevelOne
+        ? 'Level 1 · Frontier'
+        : (isLevelTwo ? 'Level 2 · Twin Groves' : `Random ${game.mapSizeKey}`);
       $('go-stats').innerHTML = `
-        <div class="kv-item"><span class="kv-label">Turns</span><span class="kv-value">${game.turn}</span></div>
-        <div class="kv-item"><span class="kv-label">Empire Score</span><span class="kv-value">${game.getFactionScore('player')}</span></div>
-        <div class="kv-item"><span class="kv-label">Cities</span><span class="kv-value">${pCities.length}</span></div>
-        <div class="kv-item"><span class="kv-label">Techs</span><span class="kv-value">${p.techs.size}/${MiniCiv.TECHS.length}</span></div>
+        <div class="kv-item"><span class="kv-label">Scenario</span><span class="kv-value">${mapName}</span></div>
+        <div class="kv-item"><span class="kv-label">Turns played</span><span class="kv-value">${game.turn}</span></div>
+        <div class="kv-item"><span class="kv-label">Turns remaining</span><span class="kv-value">${game.turnsRemaining}</span></div>
+        <div class="kv-item"><span class="kv-label">Your score</span><span class="kv-value">${game.getFactionScore('player')}</span></div>
+        <div class="kv-item"><span class="kv-label">Crimson score</span><span class="kv-value">${game.getFactionScore('ai')}</span></div>
+        <div class="kv-item"><span class="kv-label">Cities · You / Crimson</span><span class="kv-value">${pCities.length} / ${aCities}</span></div>
+        <div class="kv-item"><span class="kv-label">Technologies</span><span class="kv-value">${p.techs.size}/${MiniCiv.TECHS.length}</span></div>
+        <div class="kv-item"><span class="kv-label">${progressState.label}</span><span class="kv-value">${progressState.value}</span></div>
       `;
     } else {
       $('gameover-overlay').classList.add('hidden');
@@ -173,34 +189,57 @@ window.MiniCiv = window.MiniCiv || {};
     `).join('');
   }
 
-  function renderGameProgress(isLevelOne, isLevelTwo) {
-    let label = 'Score to victory';
-    let value;
-    let progress;
-    let progressText;
+  function renderVictoryConditions(isLevelOne, isLevelTwo) {
+    const conditions = isLevelOne
+      ? [
+        ['Victory', 'Complete all five settlement development objectives.'],
+        ['Defeat', `Your capital is captured or the ${MiniCiv.TURN_LIMIT}-turn limit expires.`],
+      ]
+      : (isLevelTwo
+        ? [
+          ['Victory', 'Capture the Crimson capital and complete an Academy in your capital.'],
+          ['Defeat', `Your capital is captured or the ${MiniCiv.TURN_LIMIT}-turn limit expires.`],
+        ]
+        : [
+          ['Victory', 'Capture the Crimson capital or reach 200 Empire Score.'],
+          ['Defeat', `Lose your capital or all cities, the Crimson Empire reaches 200 score first, or the ${MiniCiv.TURN_LIMIT}-turn limit expires.`],
+        ]);
+    $('condition-list').innerHTML = conditions.map(([label, detail]) =>
+      `<li><strong>${label}:</strong> ${detail}</li>`).join('');
+  }
 
+  function getGameProgress(isLevelOne, isLevelTwo) {
     if (isLevelOne || isLevelTwo) {
       const objectives = isLevelOne
         ? game.getLevelOneObjectives()
         : game.getLevelTwoObjectives();
       const completed = objectives.filter(objective => objective.complete).length;
-      label = isLevelOne ? 'Objectives' : 'Targets';
-      value = `${completed}/${objectives.length}`;
-      progress = (completed / objectives.length) * 100;
-      progressText = `${completed} of ${objectives.length} ${label.toLowerCase()} complete`;
-    } else {
-      const score = game.getFactionScore('player');
-      value = `${Math.min(score, MiniCiv.SCORE_VICTORY)}/${MiniCiv.SCORE_VICTORY}`;
-      progress = Math.min(100, (score / MiniCiv.SCORE_VICTORY) * 100);
-      progressText = `${score} of ${MiniCiv.SCORE_VICTORY} Empire Score`;
+      const label = isLevelOne ? 'Objectives' : 'Targets';
+      return {
+        label,
+        value: `${completed}/${objectives.length}`,
+        percent: (completed / objectives.length) * 100,
+        description: `${completed} of ${objectives.length} ${label.toLowerCase()} complete`,
+      };
     }
 
-    $('game-progress-label').textContent = label;
-    $('game-progress-value').textContent = value;
-    $('game-progress-fill').style.width = `${progress}%`;
-    $('game-progress-track').setAttribute('aria-label', `${label}: ${value}`);
-    $('game-progress-track').setAttribute('aria-valuenow', String(Math.round(progress)));
-    $('game-progress-track').setAttribute('aria-valuetext', progressText);
+    const score = game.getFactionScore('player');
+    return {
+      label: 'Score to victory',
+      value: `${Math.min(score, MiniCiv.SCORE_VICTORY)}/${MiniCiv.SCORE_VICTORY}`,
+      percent: Math.min(100, (score / MiniCiv.SCORE_VICTORY) * 100),
+      description: `${score} of ${MiniCiv.SCORE_VICTORY} Empire Score`,
+    };
+  }
+
+  function renderGameProgress(isLevelOne, isLevelTwo) {
+    const progress = getGameProgress(isLevelOne, isLevelTwo);
+    $('game-progress-label').textContent = progress.label;
+    $('game-progress-value').textContent = progress.value;
+    $('game-progress-fill').style.width = `${progress.percent}%`;
+    $('game-progress-track').setAttribute('aria-label', `${progress.label}: ${progress.value}`);
+    $('game-progress-track').setAttribute('aria-valuenow', String(Math.round(progress.percent)));
+    $('game-progress-track').setAttribute('aria-valuetext', progress.description);
   }
 
   function renderSelectionPanel() {

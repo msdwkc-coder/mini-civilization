@@ -73,6 +73,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.phase = 'playing'; // 'playing' | 'victory' | 'defeat'
       this.winner = null;
       this.winReason = '';
+      this.endCondition = '';
       this.levelTwoEnemyCapitalId = null;
 
       const mapData = isLevelOne
@@ -911,9 +912,9 @@ window.MiniCiv = window.MiniCiv || {};
 
       if (wasCapital && newOwner === 'player'
         && this.mapSizeKey !== 'level1' && this.mapSizeKey !== 'level2') {
-        this.endGame('victory', `You captured the enemy capital of ${city.name}!`);
+        this.endGame('victory', `You captured the enemy capital of ${city.name}!`, 'Captured the Crimson capital');
       } else if (wasCapital && oldOwner === 'player') {
-        this.endGame('defeat', `Your capital of ${city.name} was captured.`);
+        this.endGame('defeat', `Your capital of ${city.name} was captured.`, 'Your capital was captured');
       }
     }
 
@@ -1083,7 +1084,11 @@ window.MiniCiv = window.MiniCiv || {};
       this.checkVictory();
       if (this.phase !== 'playing') return;
       if (this.turnsRemaining === 0) {
-        this.endGame('defeat', `Your civilization did not achieve victory within ${MiniCiv.TURN_LIMIT} turns.`);
+        this.endGame(
+          'defeat',
+          `Your civilization did not achieve victory within ${MiniCiv.TURN_LIMIT} turns.`,
+          'The turn limit expired',
+        );
         return;
       }
 
@@ -1382,18 +1387,26 @@ window.MiniCiv = window.MiniCiv || {};
 
       if (this.mapSizeKey === 'level1') {
         if (pCities.length === 0) {
-          this.endGame('defeat', 'Your civilization has fallen.');
+          this.endGame('defeat', 'Your civilization has fallen.', 'Lost all cities');
         } else if (this.getLevelOneObjectives().every(objective => objective.complete)) {
-          this.endGame('victory', 'Your capital completed every Level 1 settlement development objective!');
+          this.endGame(
+            'victory',
+            'Your capital completed every Level 1 settlement development objective!',
+            'Completed all five Level 1 objectives',
+          );
         }
         return;
       }
 
       if (this.mapSizeKey === 'level2') {
         if (pCities.length === 0) {
-          this.endGame('defeat', 'Your civilization has fallen.');
+          this.endGame('defeat', 'Your civilization has fallen.', 'Lost all cities');
         } else if (this.getLevelTwoObjectives().every(objective => objective.complete)) {
-          this.endGame('victory', 'You captured the Crimson capital and established an Academy in your own capital!');
+          this.endGame(
+            'victory',
+            'You captured the Crimson capital and established an Academy in your own capital!',
+            'Captured the Crimson capital and built an Academy',
+          );
         }
         return;
       }
@@ -1401,13 +1414,17 @@ window.MiniCiv = window.MiniCiv || {};
       const pScore = this.getFactionScore('player');
       const aScore = this.getFactionScore('ai');
       if (aCities.length === 0) {
-        this.endGame('victory', 'The Crimson Empire has been defeated!');
+        this.endGame('victory', 'The Crimson Empire has been defeated!', 'Defeated the Crimson Empire');
       } else if (pCities.length === 0) {
-        this.endGame('defeat', 'Your civilization has fallen.');
+        this.endGame('defeat', 'Your civilization has fallen.', 'Lost all cities');
       } else if (pScore >= MiniCiv.SCORE_VICTORY) {
-        this.endGame('victory', `You achieved a Score Victory (${pScore} Empire Score)!`);
+        this.endGame('victory', `You achieved a Score Victory (${pScore} Empire Score)!`, 'Reached 200 Empire Score');
       } else if (aScore >= MiniCiv.SCORE_VICTORY) {
-        this.endGame('defeat', `The Crimson Empire reached ${aScore} Empire Score first.`);
+        this.endGame(
+          'defeat',
+          `The Crimson Empire reached ${aScore} Empire Score first.`,
+          'The Crimson Empire reached 200 Empire Score first',
+        );
       }
     }
 
@@ -1497,10 +1514,12 @@ window.MiniCiv = window.MiniCiv || {};
       ];
     }
 
-    endGame(result, reason) {
+    endGame(result, reason, condition) {
+      if (this.phase !== 'playing') return;
       this.phase = result;
       this.winner = result === 'victory' ? 'player' : 'ai';
       this.winReason = reason;
+      this.endCondition = condition;
       this.emitUI();
     }
 

@@ -176,6 +176,10 @@
             <li><strong>Civic Development:</strong> Research Agriculture, Mining, and Archery to unlock Stage II. Stage II research spends gathered materials when started; Writing, Currency, and Masonry unlock Libraries, Markets, Stone Walls, and their upgrades. Build the original structure before upgrading it to an Academy, Bank, or Citadel.</li>
             <li><strong>City:</strong> Click a city to train units, construct buildings, and track growth.</li>
           </ul>
+          <section class="condition-summary">
+            <h3 id="conditions-title">Victory and defeat conditions</h3>
+            <ul id="condition-list"></ul>
+          </section>
         </div>
       </div>
     </div>
@@ -224,11 +228,15 @@
     </div>
 
     <!-- Game Over Overlay -->
-    <div id="gameover-overlay" class="modal-backdrop hidden">
-      <div class="start-card hud-panel">
+    <div id="gameover-overlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="go-title" aria-describedby="go-reason go-condition">
+      <div class="start-card hud-panel result-card">
         <div id="go-emblem" class="start-emblem">👑</div>
         <h1 id="go-title">Victory!</h1>
         <p id="go-reason" class="start-tagline">Your empire stands the test of time.</p>
+        <div class="result-condition">
+          <span id="go-condition-label">Victory condition</span>
+          <strong id="go-condition"></strong>
+        </div>
         <div id="go-stats" class="go-stats"></div>
         <button id="btn-play-again" class="primary-btn">Play Again</button>
       </div>
