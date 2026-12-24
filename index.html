@@ -34,6 +34,11 @@
           <span class="stat-icon">🏛️</span>
           <span id="stat-cities">0</span>
         </div>
+        <div class="stat-pill" title="Empire Score (Reach 200 to win)">
+          <span class="stat-icon">🏆</span>
+          <span id="stat-score">0</span>
+          <span class="stat-rate stat-goal">/ 200</span>
+        </div>
       </div>
 
       <div class="hud-group hud-center">
@@ -59,6 +64,20 @@
     <!-- Notification Toast -->
     <div id="toast-container"></div>
 
+    <!-- Hover Status & Bottom-Center Quick Toolbar -->
+    <div id="bottom-center" class="hidden">
+      <div id="hover-status" class="hud-panel hover-pill">Hover over the map to inspect tiles</div>
+      <div class="hud-panel quick-toolbar">
+        <button id="btn-center-capital" class="tool-btn" title="Center on Capital (C)">🏛️ Capital</button>
+        <button id="btn-next-unit" class="tool-btn" title="Next Ready Unit (Tab)">🧭 Next Unit</button>
+        <button id="btn-toggle-grid" class="tool-btn active" title="Toggle Grid Lines (G)">▦ Grid</button>
+        <div class="tool-divider"></div>
+        <button id="btn-zoom-out" class="tool-btn icon-only" title="Zoom Out">−</button>
+        <span id="zoom-label" class="zoom-label">100%</span>
+        <button id="btn-zoom-in" class="tool-btn icon-only" title="Zoom In">+</button>
+      </div>
+    </div>
+
     <!-- Bottom Left: Selection Panel -->
     <aside id="selection-panel" class="hud-panel hidden">
       <div class="panel-header">
@@ -72,8 +91,22 @@
       <div id="sel-actions" class="panel-actions"></div>
     </aside>
 
-    <!-- Bottom Right: Minimap & End Turn -->
+    <!-- Bottom Right: Empire Overview, Minimap & End Turn -->
     <div id="bottom-right" class="hidden">
+      <div id="empire-summary" class="hud-panel empire-card">
+        <div class="empire-row">
+          <span class="empire-label">Ready Units</span>
+          <span id="emp-ready" class="empire-val">0</span>
+        </div>
+        <div class="empire-row">
+          <span class="empire-label">Techs</span>
+          <span id="emp-techs" class="empire-val">0 / 8</span>
+        </div>
+        <div class="empire-row">
+          <span class="empire-label">Rival Score</span>
+          <span id="emp-rival-score" class="empire-val rival">0</span>
+        </div>
+      </div>
       <div class="minimap-frame hud-panel">
         <canvas id="minimap-canvas" width="180" height="120"></canvas>
       </div>
