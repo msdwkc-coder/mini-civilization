@@ -82,6 +82,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.width = mapData.width;
       this.height = mapData.height;
       this.tiles = mapData.tiles;
+      this.hazards = isLevelTwo ? this.createLevelTwoHazards(mapData) : [];
 
       this.factions = {
         player: this.createFaction('player'),
@@ -286,6 +287,34 @@ window.MiniCiv = window.MiniCiv || {};
     getTile(x, y) {
       if (!this.inBounds(x, y)) return null;
       return this.tiles[y][x];
+    }
+
+    createLevelTwoHazards(mapData) {
+      const midY = Math.floor(mapData.height / 2);
+      return [midY, midY + 1].map((y, lane) => {
+        const path = [];
+        for (let x = 7; x < mapData.width - 7; x++) {
+          const tile = mapData.tiles[y] && mapData.tiles[y][x];
+          if (tile && MiniCiv.TERRAIN[tile.terrain].passable && !tile.obstacle) {
+            path.push({ x, y });
+          }
+        }
+        if (path.length < 2) return null;
+
+        const index = lane === 0 ? Math.min(2, path.length - 1) : Math.max(0, path.length - 3);
+        const direction = lane === 0 ? 1 : -1;
+        const position = path[index];
+        return {
+          name: lane === 0 ? 'Dust Devil' : 'Firestorm',
+          path,
+          index,
+          direction,
+          x: position.x,
+          y: position.y,
+          renderX: position.x,
+          renderY: position.y,
+        };
+      }).filter(Boolean);
     }
 
     getUnitAt(x, y) {
@@ -687,7 +716,54 @@ window.MiniCiv = window.MiniCiv || {};
       if (unit.owner === 'player') {
         this.sfx.move();
       }
+      const hazard = this.hazards.find(current => current.x === x && current.y === y);
+      if (hazard) this.applyHazardCollision(unit, hazard, 18);
       return true;
+    }
+
+    applyHazardCollision(unit, hazard, damage) {
+      if (!unit || unit.hp <= 0) return;
+      unit.hp = Math.max(0, unit.hp - damage);
+      this.addFloatingText(unit.x, unit.y, `-${damage}`, '#ffad4d');
+      this.spawnBurst(unit.x, unit.y, '#ff9c43', 8);
+
+      if (unit.owner === 'player') {
+        const unitName = MiniCiv.UNITS[unit.type].name;
+        this.toast(`⚠️ ${hazard.name} struck your ${unitName} for ${damage} damage.`);
+      }
+
+      if (unit.hp === 0) {
+        unit.moves = 0;
+        unit.attacked = true;
+        this.units = this.units.filter(current => current.id !== unit.id);
+        if (this.selectedUnitId === unit.id) {
+          this.selectedTile = null;
+          this.selectedUnitId = null;
+          this.selectedCityId = null;
+          this.reachable.clear();
+          this.attackTargets.clear();
+        }
+        if (unit.owner === 'player') {
+          this.toast(`💥 Your ${MiniCiv.UNITS[unit.type].name} was lost to the ${hazard.name}.`);
+        }
+      }
+    }
+
+    advanceHazards() {
+      for (const hazard of this.hazards) {
+        let nextIndex = hazard.index + hazard.direction;
+        if (nextIndex < 0 || nextIndex >= hazard.path.length) {
+          hazard.direction *= -1;
+          nextIndex = hazard.index + hazard.direction;
+        }
+
+        hazard.index = nextIndex;
+        const position = hazard.path[hazard.index];
+        hazard.x = position.x;
+        hazard.y = position.y;
+        const unit = this.getUnitAt(position.x, position.y);
+        if (unit) this.applyHazardCollision(unit, hazard, 24);
+      }
     }
 
     performAttack(attacker, tx, ty) {
@@ -969,6 +1045,8 @@ window.MiniCiv = window.MiniCiv || {};
           u.hp = Math.min(u.maxHp, u.hp + 10);
         }
       }
+
+      this.advanceHazards();
 
       // Regenerate city HP slowly
       for (const c of this.cities) {
@@ -1417,6 +1495,11 @@ window.MiniCiv = window.MiniCiv || {};
       for (const u of this.units) {
         u.renderX += (u.x - u.renderX) * lerpFactor;
         u.renderY += (u.y - u.renderY) * lerpFactor;
+      }
+
+      for (const hazard of this.hazards) {
+        hazard.renderX += (hazard.x - hazard.renderX) * lerpFactor;
+        hazard.renderY += (hazard.y - hazard.renderY) * lerpFactor;
       }
 
       // Floating texts

@@ -84,7 +84,7 @@ window.MiniCiv = window.MiniCiv || {};
     $('help-goal').innerHTML = isLevelOne
       ? '<strong>Goal:</strong> Complete all five settlement development objectives in Level 1 while protecting your capital.'
       : (isLevelTwo
-        ? '<strong>Goal:</strong> Complete both Level 2 targets: capture the Crimson capital and build an Academy in your capital.'
+        ? '<strong>Goal:</strong> Complete both Level 2 targets: capture the Crimson capital and build an Academy in your capital. Watch the moving hazards: they advance one tile at the end of each turn and damage units on contact.'
         : '<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire\'s capital — or reach <strong>200 Empire Score</strong> first.');
     renderObjectives();
 
@@ -150,7 +150,7 @@ window.MiniCiv = window.MiniCiv || {};
       ? `${completed} of ${objectives.length} targets complete`
       : `${completed} of ${objectives.length} settlement objectives complete`;
     $('objective-completion-note').textContent = isLevelTwo
-      ? 'Both targets are required for victory. Your capital must survive.'
+      ? 'Both targets are required for victory. Hazards sweep the bridge at each turn end; current and next tiles are marked. Move units clear to avoid damage.'
       : 'Complete every objective to win. Your capital must survive.';
     $('objective-list').innerHTML = objectives.map(objective => `
       <li class="objective-item${objective.complete ? ' complete' : ''}">
@@ -578,7 +578,7 @@ window.MiniCiv = window.MiniCiv || {};
     const welcome = mapSize === 'level1'
       ? 'Level 1: Complete every settlement objective while protecting your capital.'
       : (mapSize === 'level2'
-        ? 'Level 2: Capture the Crimson capital and build an Academy in your capital. Both targets are required.'
+        ? 'Level 2: Capture the Crimson capital and build an Academy in your capital. Both targets are required. Watch the marked hazards sweep the bridge each turn.'
         : 'Welcome! Select your units to explore or click your capital to build.');
     showToast(welcome);
   }

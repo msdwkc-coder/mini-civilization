@@ -199,6 +199,10 @@ window.MiniCiv = window.MiniCiv || {};
         }
       }
 
+      for (const hazard of game.hazards) {
+        this.drawHazard(ctx, hazard, ts);
+      }
+
       // 6. Units (visible ones)
       for (const unit of game.units) {
         const t = game.getTile(unit.x, unit.y);
@@ -483,6 +487,43 @@ window.MiniCiv = window.MiniCiv || {};
       ctx.arc(px + ts * 0.43, py + ts * 0.3, 10, 0, Math.PI * 2);
       ctx.arc(px + ts * 0.59, py + ts * 0.35, 10, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    drawHazard(ctx, hazard, ts) {
+      let nextIndex = hazard.index + hazard.direction;
+      if (nextIndex < 0 || nextIndex >= hazard.path.length) {
+        nextIndex = hazard.index - hazard.direction;
+      }
+      const next = hazard.path[nextIndex];
+      if (next) {
+        ctx.fillStyle = 'rgba(255, 115, 48, 0.12)';
+        ctx.fillRect(next.x * ts + 4, next.y * ts + 4, ts - 8, ts - 8);
+        ctx.strokeStyle = 'rgba(255, 176, 88, 0.8)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.strokeRect(next.x * ts + 5, next.y * ts + 5, ts - 10, ts - 10);
+        ctx.setLineDash([]);
+      }
+
+      const cx = (hazard.renderX + 0.5) * ts;
+      const cy = (hazard.renderY + 0.5) * ts;
+      const pulse = 0.72 + Math.sin(this.time * 6) * 0.18;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.fillStyle = 'rgba(134, 51, 24, 0.8)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffc16b';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 23 + Math.sin(this.time * 5) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = '25px "Segoe UI Emoji", "Apple Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🌪️', cx, cy + 1);
+      ctx.restore();
     }
 
     drawCity(ctx, game, city, ts) {
@@ -954,6 +995,11 @@ window.MiniCiv = window.MiniCiv || {};
         if (!t || !t.explored.player) continue;
         mctx.fillStyle = MiniCiv.FACTIONS[c.owner].border;
         mctx.fillRect(c.x * cw - 1, c.y * ch - 1, cw + 2, ch + 2);
+      }
+
+      for (const hazard of game.hazards) {
+        mctx.fillStyle = '#ffae4a';
+        mctx.fillRect(hazard.x * cw - 1, hazard.y * ch - 1, Math.max(3, cw + 2), Math.max(3, ch + 2));
       }
 
       // Camera viewport box
