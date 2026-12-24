@@ -55,6 +55,7 @@
           <span class="turn-label">TURN</span>
           <span id="stat-turn">1</span>
         </div>
+        <button id="btn-inventory" class="icon-btn" title="Collected Resources (I)" aria-label="Collected resources" aria-expanded="false" aria-controls="inventory-panel">🎒</button>
         <button id="btn-mute" class="icon-btn" title="Toggle Sound">🔊</button>
         <button id="btn-help" class="icon-btn" title="Controls & Help (H)">?</button>
         <button id="btn-restart" class="icon-btn" title="New Map">↻</button>
@@ -63,6 +64,15 @@
 
     <!-- Notification Toast -->
     <div id="toast-container"></div>
+
+    <!-- Collected resources -->
+    <section id="inventory-panel" class="hud-panel hidden" aria-label="Collected resources" aria-live="polite">
+      <div class="inventory-header">
+        <strong>📦 Stockpile</strong>
+        <span>Collected</span>
+      </div>
+      <div id="inventory-list" class="inventory-list"></div>
+    </section>
 
     <!-- Hover Status & Bottom-Center Quick Toolbar -->
     <div id="bottom-center" class="hidden">
@@ -145,6 +155,7 @@
             <li><strong>End Turn:</strong> Press <code>Space</code> or <code>Enter</code>, or click <strong>END TURN</strong>.</li>
             <li><strong>Settler:</strong> Moves to open land and founds a new city (button or <code>F</code>).</li>
             <li><strong>Builder:</strong> Improves owned tiles with Farms, Mines, or Lumber Mills.</li>
+            <li><strong>Collect Resources:</strong> Select a unit on a resource tile and choose <strong>Collect</strong>; this uses the unit's turn and removes the deposit. Collect Fish from an adjacent shore. View your stockpile with <code>I</code> or the backpack button.</li>
             <li><strong>City:</strong> Click a city to train units, construct buildings, and track growth.</li>
           </ul>
         </div>

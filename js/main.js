@@ -75,6 +75,7 @@ window.MiniCiv = window.MiniCiv || {};
     $('stat-sci-rate').textContent = '+' + rates.sci;
     $('stat-cities').textContent = pCities.length;
     $('stat-turn').textContent = game.turn;
+    renderInventory();
 
     // Tech button
     if (p.currentTech) {
@@ -163,6 +164,18 @@ window.MiniCiv = window.MiniCiv || {};
       `;
 
       if (unit.owner === 'player') {
+        const resourceTile = game.getCollectibleResourceTile(unit);
+        if (resourceTile) {
+          const resource = MiniCiv.RESOURCES[resourceTile.resource];
+          const canCollect = unit.moves > 0;
+          actions.appendChild(makeActionBtn(
+            `📦 Collect ${resource.name}`,
+            canCollect ? 'Uses turn · removes deposit' : 'Unit has no moves',
+            !canCollect,
+            () => game.collectResourceWithSelected(),
+          ));
+        }
+
         if (def.canSettle) {
           const ok = game.canFoundCityAt(unit.x, unit.y, 'player');
           const btn = makeActionBtn('🏛️ Found City', ok ? 'Press F' : 'Invalid spot', !ok, () => {
@@ -332,6 +345,33 @@ window.MiniCiv = window.MiniCiv || {};
     return btn;
   }
 
+  function renderInventory() {
+    const list = $('inventory-list');
+    const stockpile = game.factions.player.stockpile;
+    list.innerHTML = '';
+
+    Object.values(MiniCiv.RESOURCES).forEach(resource => {
+      const row = document.createElement('div');
+      row.className = 'inventory-row';
+
+      const label = document.createElement('span');
+      label.textContent = `${resource.icon} ${resource.name}`;
+      const count = document.createElement('span');
+      count.className = 'inventory-count';
+      count.textContent = stockpile[resource.id];
+
+      row.append(label, count);
+      list.appendChild(row);
+    });
+  }
+
+  function toggleInventory() {
+    const panel = $('inventory-panel');
+    const isOpen = panel.classList.toggle('hidden') === false;
+    $('btn-inventory').setAttribute('aria-expanded', String(isOpen));
+    if (isOpen) renderInventory();
+  }
+
   function renderTechModal() {
     const list = $('tech-list');
     list.innerHTML = '';
@@ -393,6 +433,8 @@ window.MiniCiv = window.MiniCiv || {};
     cameraVelocity.x = 0;
     cameraVelocity.y = 0;
     clampCamera();
+    $('inventory-panel').classList.add('hidden');
+    $('btn-inventory').setAttribute('aria-expanded', 'false');
     $('start-overlay').classList.add('hidden');
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
@@ -407,6 +449,7 @@ window.MiniCiv = window.MiniCiv || {};
   });
 
   $('btn-end-turn').addEventListener('click', () => game.endTurn());
+  $('btn-inventory').addEventListener('click', toggleInventory);
   $('btn-close-sel').addEventListener('click', () => game.clearSelection());
 
   $('btn-tech').addEventListener('click', () => {
@@ -503,6 +546,8 @@ window.MiniCiv = window.MiniCiv || {};
     if (e.key === 'Escape') {
       $('tech-modal').classList.add('hidden');
       $('help-modal').classList.add('hidden');
+      $('inventory-panel').classList.add('hidden');
+      $('btn-inventory').setAttribute('aria-expanded', 'false');
       game.clearSelection();
     } else if (e.key === ' ' || e.key === 'Enter') {
       e.preventDefault();
@@ -517,6 +562,8 @@ window.MiniCiv = window.MiniCiv || {};
       }
     } else if (e.key.toLowerCase() === 'h') {
       $('help-modal').classList.toggle('hidden');
+    } else if (e.key.toLowerCase() === 'i') {
+      toggleInventory();
     } else if (e.key.toLowerCase() === 'f') {
       game.settleWithSelectedUnit();
     } else if (e.key === 'Tab') {

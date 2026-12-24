@@ -127,6 +127,10 @@ window.MiniCiv = window.MiniCiv || {};
       return {
         id,
         gold: id === 'player' ? 60 : 50,
+        stockpile: Object.keys(MiniCiv.RESOURCES).reduce((inventory, resourceId) => {
+          inventory[resourceId] = 0;
+          return inventory;
+        }, {}),
         techs: new Set(),
         currentTech: id === 'player' ? 'agriculture' : 'mining',
         techProgress: 0,
@@ -681,6 +685,38 @@ window.MiniCiv = window.MiniCiv || {};
       } else {
         this.computeUnitRanges(u);
       }
+      this.emitUI();
+    }
+
+    getCollectibleResourceTile(unit) {
+      if (!unit || unit.owner !== 'player') return null;
+      const tile = this.getTile(unit.x, unit.y);
+      if (tile && tile.resource) return tile;
+
+      const shores = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+      for (const [dx, dy] of shores) {
+        const nearby = this.getTile(unit.x + dx, unit.y + dy);
+        if (nearby && nearby.resource === 'fish' && nearby.visible.player) return nearby;
+      }
+      return null;
+    }
+
+    collectResourceWithSelected() {
+      const unit = this.selectedUnitId ? this.getUnit(this.selectedUnitId) : null;
+      if (!unit || unit.owner !== 'player' || unit.moves <= 0) return;
+
+      const tile = this.getCollectibleResourceTile(unit);
+      const resource = tile ? MiniCiv.RESOURCES[tile.resource] : null;
+      if (!resource) return;
+
+      this.factions.player.stockpile[resource.id] += 1;
+      tile.resource = null;
+      unit.moves = 0;
+      this.addFloatingText(tile.x, tile.y, `+1 ${resource.name}`, '#f7d883');
+      this.spawnBurst(unit.x, unit.y, '#f0c45c', 8);
+      this.sfx.click();
+      this.toast(`Collected ${resource.icon} ${resource.name}.`);
+      this.computeUnitRanges(unit);
       this.emitUI();
     }
 

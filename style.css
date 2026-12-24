@@ -208,6 +208,58 @@ html, body, #app {
   animation: toast-in 0.2s ease-out;
 }
 
+#inventory-panel {
+  position: fixed;
+  top: 72px;
+  right: 12px;
+  z-index: 31;
+  width: min(250px, calc(100vw - 24px));
+  padding: 12px;
+}
+
+.inventory-header,
+.inventory-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.inventory-header {
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--gold);
+  font-size: 13px;
+}
+
+.inventory-header span {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.inventory-list {
+  display: grid;
+  gap: 2px;
+  padding-top: 5px;
+}
+
+.inventory-row {
+  min-height: 28px;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.inventory-count {
+  min-width: 24px;
+  padding: 2px 7px;
+  border: 1px solid rgba(218, 191, 132, 0.25);
+  border-radius: 999px;
+  color: var(--gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -826,6 +878,11 @@ select:focus-visible {
     padding: 6px 8px;
   }
 
+  #inventory-panel {
+    top: 112px;
+    right: 8px;
+  }
+
   .hud-resources {
     order: 3;
     flex: 1 1 100%;
@@ -903,6 +960,10 @@ select:focus-visible {
 @media (max-width: 480px) {
   #top-hud {
     gap: 5px;
+  }
+
+  #inventory-panel {
+    top: 108px;
   }
 
   .turn-badge {
