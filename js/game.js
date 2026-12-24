@@ -55,6 +55,7 @@ window.MiniCiv = window.MiniCiv || {};
     constructor() {
       this.sfx = new SoundFX();
       this.nextId = 1;
+      this.onUIUpdate = null;
       this.reset('medium', 'normal');
     }
 
@@ -86,7 +87,6 @@ window.MiniCiv = window.MiniCiv || {};
       this.floatingTexts = [];
       this.particles = [];
       this.toasts = [];
-      this.onUIUpdate = null;
 
       // Selection state
       this.selectedTile = null;
@@ -257,6 +257,7 @@ window.MiniCiv = window.MiniCiv || {};
         }, {}),
         fundedTechs: new Set(),
         techs: new Set(),
+        collectedResourceTypes: new Set(),
         currentTech: id === 'player' ? 'agriculture' : 'mining',
         techProgress: 0,
         cityNameIdx: 0,
@@ -772,7 +773,7 @@ window.MiniCiv = window.MiniCiv || {};
         ? `🏆 Captured ${city.name}!`
         : `⚠️ ${city.name} has fallen to the Crimson Empire!`);
 
-      if (wasCapital && newOwner === 'player') {
+      if (wasCapital && newOwner === 'player' && this.mapSizeKey !== 'level1') {
         this.endGame('victory', `You captured the enemy capital of ${city.name}!`);
       } else if (wasCapital && oldOwner === 'player') {
         this.endGame('defeat', `Your capital of ${city.name} was captured.`);
@@ -853,6 +854,7 @@ window.MiniCiv = window.MiniCiv || {};
       if (!resource) return;
 
       this.factions.player.stockpile[resource.id] += 1;
+      this.factions.player.collectedResourceTypes.add(resource.id);
       tile.resource = null;
       unit.moves = 0;
       this.addFloatingText(tile.x, tile.y, `+1 ${resource.name}`, '#f7d883');
@@ -860,6 +862,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.sfx.click();
       this.toast(`Collected ${resource.icon} ${resource.name}.`);
       this.computeUnitRanges(unit);
+      this.checkVictory();
       this.emitUI();
     }
 
@@ -1226,11 +1229,20 @@ window.MiniCiv = window.MiniCiv || {};
 
     checkVictory() {
       if (this.phase !== 'playing') return;
-      const pScore = this.getFactionScore('player');
-      const aScore = this.getFactionScore('ai');
       const pCities = this.cities.filter(c => c.owner === 'player');
       const aCities = this.cities.filter(c => c.owner === 'ai');
 
+      if (this.mapSizeKey === 'level1') {
+        if (pCities.length === 0) {
+          this.endGame('defeat', 'Your civilization has fallen.');
+        } else if (this.getLevelOneObjectives().every(objective => objective.complete)) {
+          this.endGame('victory', 'Your capital completed every Level 1 settlement development objective!');
+        }
+        return;
+      }
+
+      const pScore = this.getFactionScore('player');
+      const aScore = this.getFactionScore('ai');
       if (aCities.length === 0) {
         this.endGame('victory', 'The Crimson Empire has been defeated!');
       } else if (pCities.length === 0) {
@@ -1240,6 +1252,64 @@ window.MiniCiv = window.MiniCiv || {};
       } else if (aScore >= MiniCiv.SCORE_VICTORY) {
         this.endGame('defeat', `The Crimson Empire reached ${aScore} Empire Score first.`);
       }
+    }
+
+    getLevelOneObjectives() {
+      const player = this.factions.player;
+      const capital = this.cities.find(city => city.owner === 'player' && city.isCapital);
+      const resourceTypes = player.collectedResourceTypes.size;
+      const population = capital ? capital.pop : 0;
+      const hasGranary = !!capital && capital.buildings.has('granary');
+      const hasWriting = player.techs.has('writing');
+      const hasLibrary = !!capital && capital.buildings.has('library');
+
+      return [
+        {
+          id: 'resource-types',
+          icon: '📦',
+          title: 'Gather supplies',
+          detail: 'Collect 3 different resource types.',
+          progress: Math.min(resourceTypes, 3),
+          target: 3,
+          complete: resourceTypes >= 3,
+        },
+        {
+          id: 'capital-growth',
+          icon: '🌱',
+          title: 'Grow the capital',
+          detail: 'Reach Population 3 in your capital.',
+          progress: Math.min(population, 3),
+          target: 3,
+          complete: population >= 3,
+        },
+        {
+          id: 'granary',
+          icon: '🏺',
+          title: 'Build a Granary',
+          detail: 'Complete a Granary in your capital.',
+          progress: Number(hasGranary),
+          target: 1,
+          complete: hasGranary,
+        },
+        {
+          id: 'writing',
+          icon: '📜',
+          title: 'Research Writing',
+          detail: 'Complete Stage II Writing research.',
+          progress: Number(hasWriting),
+          target: 1,
+          complete: hasWriting,
+        },
+        {
+          id: 'library',
+          icon: '📚',
+          title: 'Establish a Library',
+          detail: 'Complete a Library in your capital.',
+          progress: Number(hasLibrary),
+          target: 1,
+          complete: hasLibrary,
+        },
+      ];
     }
 
     endGame(result, reason) {

@@ -76,6 +76,13 @@ window.MiniCiv = window.MiniCiv || {};
     $('stat-cities').textContent = pCities.length;
     $('stat-turn').textContent = game.turn;
     renderInventory();
+    const isLevelOne = game.mapSizeKey === 'level1';
+    $('btn-objectives').classList.toggle('hidden', !isLevelOne);
+    $('stat-score').parentElement.classList.toggle('hidden', isLevelOne);
+    $('help-goal').innerHTML = isLevelOne
+      ? '<strong>Goal:</strong> Complete all five settlement development objectives in Level 1 while protecting your capital.'
+      : '<strong>Goal:</strong> Expand your empire, research technologies, and capture the rival Red Empire\'s capital — or reach <strong>200 Empire Score</strong> first.';
+    renderObjectives();
 
     // Tech button
     if (p.currentTech) {
@@ -120,6 +127,26 @@ window.MiniCiv = window.MiniCiv || {};
     } else {
       $('gameover-overlay').classList.add('hidden');
     }
+  }
+
+  function renderObjectives() {
+    if (game.mapSizeKey !== 'level1') return;
+    const objectives = game.getLevelOneObjectives();
+    const completed = objectives.filter(objective => objective.complete).length;
+    $('btn-objectives').textContent = `🎯 ${completed}/${objectives.length}`;
+    $('btn-objectives').title = `Level 1 Objectives: ${completed} of ${objectives.length} complete`;
+    $('btn-objectives').setAttribute('aria-label', `Level 1 objectives, ${completed} of ${objectives.length} complete`);
+    $('objective-summary').textContent = `${completed} of ${objectives.length} settlement objectives complete`;
+    $('objective-list').innerHTML = objectives.map(objective => `
+      <li class="objective-item${objective.complete ? ' complete' : ''}">
+        <span class="objective-icon">${objective.complete ? '✓' : objective.icon}</span>
+        <span class="objective-copy">
+          <strong>${objective.title}</strong>
+          <span>${objective.detail}</span>
+        </span>
+        <span class="objective-progress">${objective.progress}/${objective.target}</span>
+      </li>
+    `).join('');
   }
 
   function renderSelectionPanel() {
@@ -527,12 +554,14 @@ window.MiniCiv = window.MiniCiv || {};
     clampCamera();
     $('inventory-panel').classList.add('hidden');
     $('btn-inventory').setAttribute('aria-expanded', 'false');
+    $('objectives-modal').classList.add('hidden');
+    $('btn-objectives').setAttribute('aria-expanded', 'false');
     $('start-overlay').classList.add('hidden');
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
     updateUI();
     showToast(mapSize === 'level1'
-      ? 'Level 1: Frontier. Route around trees and boulders, collect supplies, and defeat the Crimson Empire.'
+      ? 'Level 1: Complete every settlement objective while protecting your capital.'
       : 'Welcome! Select your units to explore or click your capital to build.');
   }
 
@@ -554,6 +583,15 @@ window.MiniCiv = window.MiniCiv || {};
 
   $('btn-help').addEventListener('click', () => $('help-modal').classList.remove('hidden'));
   $('btn-close-help').addEventListener('click', () => $('help-modal').classList.add('hidden'));
+  $('btn-objectives').addEventListener('click', () => {
+    renderObjectives();
+    $('objectives-modal').classList.remove('hidden');
+    $('btn-objectives').setAttribute('aria-expanded', 'true');
+  });
+  $('btn-close-objectives').addEventListener('click', () => {
+    $('objectives-modal').classList.add('hidden');
+    $('btn-objectives').setAttribute('aria-expanded', 'false');
+  });
 
   $('btn-mute').addEventListener('click', () => {
     game.sfx.muted = !game.sfx.muted;
@@ -640,6 +678,8 @@ window.MiniCiv = window.MiniCiv || {};
     if (e.key === 'Escape') {
       $('tech-modal').classList.add('hidden');
       $('help-modal').classList.add('hidden');
+      $('objectives-modal').classList.add('hidden');
+      $('btn-objectives').setAttribute('aria-expanded', 'false');
       $('inventory-panel').classList.add('hidden');
       $('btn-inventory').setAttribute('aria-expanded', 'false');
       game.clearSelection();
