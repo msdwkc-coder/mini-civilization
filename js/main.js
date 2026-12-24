@@ -11,6 +11,7 @@ window.MiniCiv = window.MiniCiv || {};
   let started = false;
   let lastTime = performance.now();
   const keys = new Set();
+  const cameraVelocity = { x: 0, y: 0 };
 
   // Pointer / camera drag state
   let dragging = false;
@@ -41,8 +42,14 @@ window.MiniCiv = window.MiniCiv || {};
     const ts = MiniCiv.TILE_SIZE;
     const maxW = game.width * ts;
     const maxH = game.height * ts;
-    game.cam.x = Math.max(0, Math.min(maxW, game.cam.x));
-    game.cam.y = Math.max(0, Math.min(maxH, game.cam.y));
+    const halfViewW = renderer.viewW / (2 * game.cam.zoom);
+    const halfViewH = renderer.viewH / (2 * game.cam.zoom);
+    const minX = Math.min(halfViewW, maxW / 2);
+    const maxX = Math.max(maxW - halfViewW, maxW / 2);
+    const minY = Math.min(halfViewH, maxH / 2);
+    const maxY = Math.max(maxH - halfViewH, maxH / 2);
+    game.cam.x = Math.max(minX, Math.min(maxX, game.cam.x));
+    game.cam.y = Math.max(minY, Math.min(maxY, game.cam.y));
   }
 
   function centerOnTile(x, y) {
@@ -382,6 +389,10 @@ window.MiniCiv = window.MiniCiv || {};
     const difficulty = $('opt-difficulty').value;
     started = true;
     game.reset(mapSize, difficulty);
+    keys.clear();
+    cameraVelocity.x = 0;
+    cameraVelocity.y = 0;
+    clampCamera();
     $('start-overlay').classList.add('hidden');
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
@@ -418,6 +429,8 @@ window.MiniCiv = window.MiniCiv || {};
       game.clearSelection();
       return;
     }
+    cameraVelocity.x = 0;
+    cameraVelocity.y = 0;
     dragging = true;
     dragMoved = false;
     dragStart = { x: e.clientX, y: e.clientY };
@@ -461,25 +474,37 @@ window.MiniCiv = window.MiniCiv || {};
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
     game.cam.zoom = Math.max(0.55, Math.min(1.85, game.cam.zoom * factor));
+    clampCamera();
   }, { passive: false });
 
   // Minimap events
   minimap.addEventListener('pointerdown', e => {
+    cameraVelocity.x = 0;
+    cameraVelocity.y = 0;
     miniDragging = true;
     panMinimap(e);
   });
 
   // Keyboard shortcuts
   window.addEventListener('keydown', e => {
-    keys.add(e.key.toLowerCase());
     if (!started) return;
+    const key = e.key.toLowerCase();
+    const target = e.target;
+    const isTyping = target instanceof HTMLElement
+      && (target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName));
+    if (isTyping) return;
+
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) {
+      keys.add(key);
+      if (key.startsWith('arrow')) e.preventDefault();
+    }
+    if (e.repeat) return;
 
     if (e.key === 'Escape') {
       $('tech-modal').classList.add('hidden');
       $('help-modal').classList.add('hidden');
       game.clearSelection();
     } else if (e.key === ' ' || e.key === 'Enter') {
-      if (e.target.tagName === 'BUTTON' || e.target.tagName === 'SELECT') return;
       e.preventDefault();
       game.endTurn();
     } else if (e.key.toLowerCase() === 't') {
@@ -504,20 +529,39 @@ window.MiniCiv = window.MiniCiv || {};
     keys.delete(e.key.toLowerCase());
   });
 
-  window.addEventListener('resize', () => renderer.resize());
+  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('resize', () => {
+    renderer.resize();
+    clampCamera();
+  });
 
   // Main animation loop
   function frame(now) {
     const dt = Math.min(0.05, (now - lastTime) / 1000);
     lastTime = now;
 
-    // Camera keyboard pan
-    const panSpeed = (420 / game.cam.zoom) * dt;
-    if (keys.has('w') || keys.has('arrowup')) game.cam.y -= panSpeed;
-    if (keys.has('s') || keys.has('arrowdown')) game.cam.y += panSpeed;
-    if (keys.has('a') || keys.has('arrowleft')) game.cam.x -= panSpeed;
-    if (keys.has('d') || keys.has('arrowright')) game.cam.x += panSpeed;
-    if (keys.size) clampCamera();
+    // Ease camera acceleration and release for smooth, bounded keyboard panning.
+    const inputX = Number(keys.has('d') || keys.has('arrowright'))
+      - Number(keys.has('a') || keys.has('arrowleft'));
+    const inputY = Number(keys.has('s') || keys.has('arrowdown'))
+      - Number(keys.has('w') || keys.has('arrowup'));
+    const inputLength = Math.hypot(inputX, inputY) || 1;
+    const speed = 520 / game.cam.zoom;
+    const targetVx = (inputX / inputLength) * speed;
+    const targetVy = (inputY / inputLength) * speed;
+    const smoothing = 1 - Math.exp(-12 * dt);
+    cameraVelocity.x += (targetVx - cameraVelocity.x) * smoothing;
+    cameraVelocity.y += (targetVy - cameraVelocity.y) * smoothing;
+
+    if (Math.abs(cameraVelocity.x) > 0.1 || Math.abs(cameraVelocity.y) > 0.1) {
+      game.cam.x += cameraVelocity.x * dt;
+      game.cam.y += cameraVelocity.y * dt;
+      const previousX = game.cam.x;
+      const previousY = game.cam.y;
+      clampCamera();
+      if (game.cam.x !== previousX) cameraVelocity.x = 0;
+      if (game.cam.y !== previousY) cameraVelocity.y = 0;
+    }
 
     game.update(dt);
     renderer.render(game, dt);
