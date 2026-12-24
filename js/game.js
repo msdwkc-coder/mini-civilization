@@ -100,6 +100,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.selectedUnitId = null;
       this.selectedCityId = null;
       this.reachable = new Map(); // "x,y" -> cost
+      this.movementPaths = new Map();
       this.attackTargets = new Set(); // "x,y"
       this.pendingBuildingPlacement = null;
 
@@ -347,6 +348,7 @@ window.MiniCiv = window.MiniCiv || {};
         maxHp: def.hp,
         moves: def.moves,
         maxMoves: def.moves,
+        renderPath: [],
         attacked: false,
         charges: def.charges || 0,
       };
@@ -558,6 +560,7 @@ window.MiniCiv = window.MiniCiv || {};
 
     computeUnitRanges(unit) {
       this.reachable = new Map();
+      this.movementPaths = new Map();
       this.attackTargets = new Set();
       if (!unit || unit.owner !== 'player') return;
 
@@ -566,12 +569,13 @@ window.MiniCiv = window.MiniCiv || {};
       // Reachable movement tiles (BFS / Dijkstra)
       if (unit.moves > 0) {
         const best = new Map();
-        const queue = [{ x: unit.x, y: unit.y, cost: 0 }];
+        const queue = [{ x: unit.x, y: unit.y, cost: 0, path: [] }];
         best.set(`${unit.x},${unit.y}`, 0);
 
         while (queue.length) {
           queue.sort((a, b) => a.cost - b.cost);
           const cur = queue.shift();
+          if (cur.cost !== best.get(`${cur.x},${cur.y}`)) continue;
           const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
           for (const [dx, dy] of dirs) {
             const nx = cur.x + dx;
@@ -591,9 +595,11 @@ window.MiniCiv = window.MiniCiv || {};
 
             const key = `${nx},${ny}`;
             if (!best.has(key) || newCost < best.get(key)) {
+              const path = [...cur.path, { x: nx, y: ny }];
               best.set(key, newCost);
               this.reachable.set(key, newCost);
-              queue.push({ x: nx, y: ny, cost: newCost });
+              this.movementPaths.set(key, path);
+              queue.push({ x: nx, y: ny, cost: newCost, path });
             }
           }
         }
@@ -634,11 +640,13 @@ window.MiniCiv = window.MiniCiv || {};
         this.selectedUnitId = null;
         this.selectedCityId = city.id;
         this.reachable.clear();
+        this.movementPaths.clear();
         this.attackTargets.clear();
       } else {
         this.selectedUnitId = unit && this.getTile(x, y).visible.player ? unit.id : null;
         this.selectedCityId = city && this.getTile(x, y).visible.player ? city.id : null;
         this.reachable.clear();
+        this.movementPaths.clear();
         this.attackTargets.clear();
       }
       this.emitUI();
@@ -650,6 +658,7 @@ window.MiniCiv = window.MiniCiv || {};
       this.selectedCityId = null;
       this.pendingBuildingPlacement = null;
       this.reachable.clear();
+      this.movementPaths.clear();
       this.attackTargets.clear();
       this.emitUI();
     }
@@ -677,7 +686,13 @@ window.MiniCiv = window.MiniCiv || {};
       // If clicking a reachable movement tile
       if (selUnit && selUnit.owner === 'player' && this.reachable.has(key)) {
         const cost = this.reachable.get(key);
-        this.moveUnit(selUnit, x, y, cost);
+        const path = this.movementPaths.get(key);
+        if (!this.moveUnit(selUnit, x, y, cost, path)) {
+          this.toast('That route is blocked. Choose another tile.');
+          this.computeUnitRanges(selUnit);
+          this.emitUI();
+          return;
+        }
         this.selectTile(x, y);
         return;
       }
@@ -691,6 +706,7 @@ window.MiniCiv = window.MiniCiv || {};
           this.selectedUnitId = null;
           this.selectedCityId = cityHere.id;
           this.reachable.clear();
+          this.movementPaths.clear();
           this.attackTargets.clear();
         } else {
           this.selectedUnitId = unitHere.id;
@@ -706,9 +722,30 @@ window.MiniCiv = window.MiniCiv || {};
       this.selectTile(x, y);
     }
 
-    moveUnit(unit, x, y, cost) {
-      const destination = this.getTile(x, y);
-      if (!destination || !MiniCiv.TERRAIN[destination.terrain].passable || destination.obstacle) return false;
+    moveUnit(unit, x, y, cost, path = null) {
+      if (!unit || !this.units.includes(unit) || !Number.isFinite(cost)
+        || cost <= 0 || cost > unit.moves) return false;
+      const movementPath = path || [{ x, y }];
+      if (!movementPath.length) return false;
+
+      let previous = { x: unit.x, y: unit.y };
+      let pathCost = 0;
+      for (const step of movementPath) {
+        const tile = this.getTile(step.x, step.y);
+        if (Math.abs(step.x - previous.x) + Math.abs(step.y - previous.y) !== 1
+          || !tile || !MiniCiv.TERRAIN[tile.terrain].passable || tile.obstacle) return false;
+        const occupyingUnit = this.getUnitAt(step.x, step.y);
+        const occupyingCity = this.getCityAt(step.x, step.y);
+        if ((occupyingUnit && occupyingUnit.id !== unit.id)
+          || (occupyingCity && occupyingCity.owner !== unit.owner)) return false;
+        const moveCost = MiniCiv.TERRAIN[tile.terrain].moveCost;
+        pathCost += pathCost === 0 && moveCost > unit.moves ? unit.moves : moveCost;
+        previous = step;
+      }
+
+      if (previous.x !== x || previous.y !== y
+        || (unit.owner === 'player' && pathCost !== cost)) return false;
+      unit.renderPath.push(...movementPath.map(step => ({ x: step.x, y: step.y })));
       unit.x = x;
       unit.y = y;
       unit.moves = Math.max(0, unit.moves - cost);
@@ -716,16 +753,19 @@ window.MiniCiv = window.MiniCiv || {};
       if (unit.owner === 'player') {
         this.sfx.move();
       }
-      const hazard = this.hazards.find(current => current.x === x && current.y === y);
-      if (hazard) this.applyHazardCollision(unit, hazard, 18);
+      for (const step of movementPath) {
+        const hazard = this.hazards.find(current => current.x === step.x && current.y === step.y);
+        if (hazard) this.applyHazardCollision(unit, hazard, 18, step);
+        if (unit.hp <= 0) break;
+      }
       return true;
     }
 
-    applyHazardCollision(unit, hazard, damage) {
+    applyHazardCollision(unit, hazard, damage, position = unit) {
       if (!unit || unit.hp <= 0) return;
       unit.hp = Math.max(0, unit.hp - damage);
-      this.addFloatingText(unit.x, unit.y, `-${damage}`, '#ffad4d');
-      this.spawnBurst(unit.x, unit.y, '#ff9c43', 8);
+      this.addFloatingText(position.x, position.y, `-${damage}`, '#ffad4d');
+      this.spawnBurst(position.x, position.y, '#ff9c43', 8);
 
       if (unit.owner === 'player') {
         const unitName = MiniCiv.UNITS[unit.type].name;
@@ -741,8 +781,10 @@ window.MiniCiv = window.MiniCiv || {};
           this.selectedUnitId = null;
           this.selectedCityId = null;
           this.reachable.clear();
+          this.movementPaths.clear();
           this.attackTargets.clear();
         }
+        this.updateVision(unit.owner);
         if (unit.owner === 'player') {
           this.toast(`💥 Your ${MiniCiv.UNITS[unit.type].name} was lost to the ${hazard.name}.`);
         }
@@ -799,6 +841,7 @@ window.MiniCiv = window.MiniCiv || {};
           }
           // Melee attacker advances onto cleared tile if no enemy city stands there
           if (aDef.range === 1 && (!targetCity || targetCity.owner === attacker.owner)) {
+            attacker.renderPath.push({ x: tx, y: ty });
             attacker.x = tx;
             attacker.y = ty;
             this.updateVision(attacker.owner);
@@ -822,6 +865,7 @@ window.MiniCiv = window.MiniCiv || {};
         if (targetCity.hp <= 0) {
           this.captureCity(targetCity, attacker.owner);
           if (aDef.range === 1) {
+            attacker.renderPath.push({ x: tx, y: ty });
             attacker.x = tx;
             attacker.y = ty;
           }
@@ -1493,8 +1537,15 @@ window.MiniCiv = window.MiniCiv || {};
       // Smooth unit interpolation
       const lerpFactor = Math.min(1, dt * 12);
       for (const u of this.units) {
-        u.renderX += (u.x - u.renderX) * lerpFactor;
-        u.renderY += (u.y - u.renderY) * lerpFactor;
+        const waypoint = u.renderPath[0] || { x: u.x, y: u.y };
+        u.renderX += (waypoint.x - u.renderX) * lerpFactor;
+        u.renderY += (waypoint.y - u.renderY) * lerpFactor;
+        if (Math.abs(waypoint.x - u.renderX) < 0.02
+          && Math.abs(waypoint.y - u.renderY) < 0.02) {
+          u.renderX = waypoint.x;
+          u.renderY = waypoint.y;
+          if (u.renderPath.length) u.renderPath.shift();
+        }
       }
 
       for (const hazard of this.hazards) {
