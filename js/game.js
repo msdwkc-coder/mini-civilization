@@ -167,6 +167,14 @@ window.MiniCiv = window.MiniCiv || {};
       if (!city || city.owner !== 'player' || !building
         || city.buildings.has(buildingId)
         || (building.tech && !this.factions.player.techs.has(building.tech))) return;
+      const missingMaterials = MiniCiv.missingResourceCost(
+        this.factions.player.stockpile,
+        building.resourceCost,
+      );
+      if (missingMaterials) {
+        this.toast(`Need ${missingMaterials} to construct ${building.name}.`);
+        return;
+      }
       if (!this.findBuildingPlacementTile(city, buildingId)) {
         this.toast(building.upgradeFrom
           ? `Build ${MiniCiv.BUILDINGS[building.upgradeFrom].name} in ${city.name} before upgrading it.`
@@ -202,6 +210,15 @@ window.MiniCiv = window.MiniCiv || {};
         this.emitUI();
         return false;
       }
+      const missingMaterials = MiniCiv.missingResourceCost(
+        this.factions.player.stockpile,
+        building.resourceCost,
+      );
+      if (missingMaterials) {
+        this.toast(`Need ${missingMaterials} to construct ${building.name}.`);
+        return false;
+      }
+      MiniCiv.spendResourceCost(this.factions.player.stockpile, building.resourceCost);
 
       if (city.producing && city.producing.kind === 'building') {
         const oldSite = this.getTile(city.producing.x, city.producing.y);
@@ -220,7 +237,8 @@ window.MiniCiv = window.MiniCiv || {};
       this.getTile(x, y).constructionId = building.id;
       this.pendingBuildingPlacement = null;
       this.sfx.click();
-      this.toast(`${building.name} placed for construction · ${building.costProd} Production.`);
+      const materialCost = MiniCiv.formatResourceCost(building.resourceCost);
+      this.toast(`${building.name} placed · ${building.costProd} Production${materialCost ? ` · ${materialCost} materials` : ''}.`);
       this.emitUI();
       return true;
     }
@@ -233,6 +251,7 @@ window.MiniCiv = window.MiniCiv || {};
           inventory[resourceId] = 0;
           return inventory;
         }, {}),
+        fundedTechs: new Set(),
         techs: new Set(),
         currentTech: id === 'player' ? 'agriculture' : 'mining',
         techProgress: 0,
@@ -877,12 +896,22 @@ window.MiniCiv = window.MiniCiv || {};
     selectTech(techId) {
       const faction = this.factions.player;
       const tech = MiniCiv.TECH_MAP[techId];
-      if (!tech || faction.techs.has(techId)) return;
+      if (!tech || faction.techs.has(techId) || faction.currentTech === techId) return;
       const unlocked = MiniCiv.isTechUnlocked(faction, tech);
       if (!unlocked) return;
+      if (!faction.fundedTechs.has(techId)) {
+        const missingMaterials = MiniCiv.missingResourceCost(faction.stockpile, tech.resourceCost);
+        if (missingMaterials) {
+          this.toast(`Need ${missingMaterials} to research ${tech.name}.`);
+          return;
+        }
+        MiniCiv.spendResourceCost(faction.stockpile, tech.resourceCost);
+        faction.fundedTechs.add(techId);
+      }
       faction.currentTech = techId;
       this.sfx.click();
-      this.toast(`🔬 Researching ${tech.name}`);
+      const materialCost = MiniCiv.formatResourceCost(tech.resourceCost);
+      this.toast(`🔬 Researching ${tech.name}${materialCost ? ` · spent ${materialCost}` : ''}`);
       this.emitUI();
     }
 
@@ -949,7 +978,9 @@ window.MiniCiv = window.MiniCiv || {};
           }
           // Auto-pick next available tech
           const next = MiniCiv.TECHS.find(t =>
-            !faction.techs.has(t.id) && MiniCiv.isTechUnlocked(faction, t));
+            !faction.techs.has(t.id)
+            && MiniCiv.isTechUnlocked(faction, t)
+            && (owner !== 'player' || !Object.keys(t.resourceCost || {}).length));
           faction.currentTech = next ? next.id : null;
         }
       }

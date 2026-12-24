@@ -124,7 +124,14 @@ window.MiniCiv = window.MiniCiv || {};
 
     // Ensure starting regions (west & east) are fertile & clear
     const pStart = findBestStart(tiles, width, height, Math.floor(width * 0.2), Math.floor(height * 0.5));
-    const aStart = findBestStart(tiles, width, height, Math.floor(width * 0.8), Math.floor(height * 0.5));
+    const aStart = findBestStart(
+      tiles,
+      width,
+      height,
+      Math.floor(width * 0.8),
+      Math.floor(height * 0.5),
+      pStart,
+    );
     clearStartArea(tiles, pStart.x, pStart.y, width, height);
     clearStartArea(tiles, aStart.x, aStart.y, width, height);
 
@@ -143,19 +150,21 @@ window.MiniCiv = window.MiniCiv || {};
       }
     }
 
-    // Guarantee a wheat & stone/timber near both capitals for rewarding early turns
+    // Seed early construction and research materials beside both capitals.
     seedStarterResources(tiles, pStart.x, pStart.y, width, height);
     seedStarterResources(tiles, aStart.x, aStart.y, width, height);
 
     return { width, height, tiles, pStart, aStart };
   };
 
-  function findBestStart(tiles, width, height, targetX, targetY) {
+  function findBestStart(tiles, width, height, targetX, targetY, avoid = null) {
     let best = { x: targetX, y: targetY, score: -9999 };
     for (let y = 3; y < height - 3; y++) {
       for (let x = 3; x < width - 3; x++) {
         const t = tiles[y][x];
         if (t.terrain === 'water' || t.terrain === 'deepWater' || t.terrain === 'mountain') continue;
+        // Keep the capitals' guaranteed resource deposits separate.
+        if (avoid && Math.hypot(x - avoid.x, y - avoid.y) < 6) continue;
         const dist = Math.hypot(x - targetX, y - targetY);
         let score = -dist * 2;
         for (let dy = -2; dy <= 2; dy++) {
@@ -195,35 +204,17 @@ window.MiniCiv = window.MiniCiv || {};
   }
 
   function seedStarterResources(tiles, cx, cy, width, height) {
-    let hasFood = false;
-    let hasProd = false;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const t = tiles[cy + dy] && tiles[cy + dy][cx + dx];
-        if (!t) continue;
-        if (t.resource === 'wheat') hasFood = true;
-        if (t.resource === 'stone' || t.resource === 'timber') hasProd = true;
-      }
-    }
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (dx === 0 && dy === 0) continue;
-        const nx = cx + dx;
-        const ny = cy + dy;
-        if (nx <= 0 || ny <= 0 || nx >= width - 1 || ny >= height - 1) continue;
-        const t = tiles[ny][nx];
-        if (!hasFood && (t.terrain === 'grass' || t.terrain === 'plains')) {
-          t.resource = 'wheat';
-          hasFood = true;
-        } else if (!hasProd && t.terrain === 'hills') {
-          t.resource = 'stone';
-          hasProd = true;
-        } else if (!hasProd && t.terrain === 'forest') {
-          t.resource = 'timber';
-          hasProd = true;
-        }
-      }
+    const starterDeposits = [
+      { dx: -1, dy: 0, terrain: 'grass', resource: 'wheat' },
+      { dx: 0, dy: -1, terrain: 'forest', resource: 'timber' },
+      { dx: 0, dy: 1, terrain: 'hills', resource: 'stone' },
+      { dx: 1, dy: 0, terrain: 'plains', resource: 'goldOre' },
+    ];
+    for (const deposit of starterDeposits) {
+      const tile = tiles[cy + deposit.dy] && tiles[cy + deposit.dy][cx + deposit.dx];
+      if (!tile) continue;
+      tile.terrain = deposit.terrain;
+      tile.resource = deposit.resource;
     }
   }
 
