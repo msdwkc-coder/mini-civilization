@@ -403,6 +403,10 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.stroke();
       }
 
+      if (tile.obstacle) {
+        this.drawStaticObstacle(ctx, tile, px, py, ts);
+      }
+
       // Resource badge (corner pill)
       if (tile.resource && !tile.cityId) {
         const res = MiniCiv.RESOURCES[tile.resource];
@@ -456,6 +460,28 @@ window.MiniCiv = window.MiniCiv || {};
       ctx.lineTo(x + size * 0.05, y - size * 0.1);
       ctx.lineTo(x - size * 0.75, y + size * 0.15);
       ctx.closePath();
+      ctx.fill();
+    }
+
+    drawStaticObstacle(ctx, tile, px, py, ts) {
+      if (tile.obstacle === 'rock') {
+        this.drawBoulder(ctx, px + ts / 2, py + ts * 0.62, 14);
+        return;
+      }
+      ctx.fillStyle = 'rgba(20, 33, 22, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(px + ts / 2 + 2, py + ts * 0.76, 17, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#62462e';
+      ctx.fillRect(px + ts / 2 - 3, py + ts * 0.48, 6, 15);
+      ctx.fillStyle = '#21452a';
+      ctx.beginPath();
+      ctx.arc(px + ts / 2, py + ts * 0.39, 15, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#397141';
+      ctx.beginPath();
+      ctx.arc(px + ts * 0.43, py + ts * 0.3, 10, 0, Math.PI * 2);
+      ctx.arc(px + ts * 0.59, py + ts * 0.35, 10, 0, Math.PI * 2);
       ctx.fill();
     }
 

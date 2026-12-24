@@ -150,6 +150,7 @@
           <ul>
             <li><strong>Left Click:</strong> Select a unit, city, or tile. Click a highlighted green tile to move, or a red tile to attack.</li>
             <li><strong>Right Click / Esc:</strong> Deselect current selection.</li>
+            <li><strong>Static Obstacles:</strong> Dense trees and boulders block movement, construction, and settlement. Find a route around them.</li>
             <li><strong>Pan Camera:</strong> Drag with mouse, use <code>WASD</code> / Arrow keys, or click the minimap.</li>
             <li><strong>Zoom:</strong> Mouse wheel.</li>
             <li><strong>End Turn:</strong> Press <code>Space</code> or <code>Enter</code>, or click <strong>END TURN</strong>.</li>
@@ -169,14 +170,15 @@
       <div class="start-card hud-panel">
         <div class="start-emblem">🏛️</div>
         <h1>Mini Civilization</h1>
-        <p class="start-tagline">Build cities, harvest the land, unlock technologies, and lead your empire across a living 2D world.</p>
+        <p class="start-tagline">Play Level 1: Frontier or choose a random map. Explore around static obstacles, gather supplies, grow your settlement, and challenge the Crimson Empire.</p>
         <div class="start-options">
           <label class="option-row">
-            <span>Map Size</span>
+            <span>Level / Map</span>
             <select id="opt-map-size">
-              <option value="small">Small (22 × 14)</option>
-              <option value="medium" selected>Medium (28 × 18)</option>
-              <option value="large">Large (36 × 22)</option>
+              <option value="level1" selected>Level 1: Frontier (22 × 14)</option>
+              <option value="small">Random Small (22 × 14)</option>
+              <option value="medium">Random Medium (28 × 18)</option>
+              <option value="large">Random Large (36 × 22)</option>
             </select>
           </label>
           <label class="option-row">

@@ -75,6 +75,7 @@ window.MiniCiv = window.MiniCiv || {};
           x,
           y,
           terrain,
+          obstacle: null,
           resource: null,
           improvement: null,
           buildingId: null,
@@ -156,6 +157,64 @@ window.MiniCiv = window.MiniCiv || {};
 
     return { width, height, tiles, pStart, aStart };
   };
+
+  MiniCiv.generateLevelOneMap = function () {
+    const mapData = MiniCiv.generateMap(22, 14);
+    placeLevelOneObstacles(mapData);
+    return mapData;
+  };
+
+  function placeLevelOneObstacles(mapData) {
+    const planned = [
+      [8, 3, 'tree'], [9, 3, 'tree'], [8, 4, 'rock'],
+      [12, 3, 'tree'], [13, 3, 'tree'], [13, 4, 'rock'],
+      [8, 9, 'rock'], [9, 9, 'rock'], [10, 10, 'tree'],
+      [12, 10, 'tree'], [13, 9, 'rock'], [14, 9, 'tree'],
+    ];
+    const starts = [mapData.pStart, mapData.aStart];
+    let placed = 0;
+
+    const hasRouteBetweenCapitals = () => {
+      const queue = [mapData.pStart];
+      const visited = new Set([`${mapData.pStart.x},${mapData.pStart.y}`]);
+      for (let i = 0; i < queue.length; i++) {
+        const current = queue[i];
+        if (current.x === mapData.aStart.x && current.y === mapData.aStart.y) return true;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const x = current.x + dx;
+          const y = current.y + dy;
+          const tile = mapData.tiles[y] && mapData.tiles[y][x];
+          const key = `${x},${y}`;
+          if (!tile || tile.obstacle || !MiniCiv.TERRAIN[tile.terrain].passable || visited.has(key)) continue;
+          visited.add(key);
+          queue.push({ x, y });
+        }
+      }
+      return false;
+    };
+
+    const place = (x, y, kind) => {
+      const tile = mapData.tiles[y] && mapData.tiles[y][x];
+      if (!tile || !MiniCiv.TERRAIN[tile.terrain].passable || tile.resource || tile.obstacle
+        || starts.some(start => Math.hypot(x - start.x, y - start.y) < 3.5)) return false;
+      tile.obstacle = kind;
+      if (!hasRouteBetweenCapitals()) {
+        tile.obstacle = null;
+        return false;
+      }
+      placed++;
+      return true;
+    };
+
+    for (const [x, y, kind] of planned) place(x, y, kind);
+
+    for (let y = 2; y < mapData.height - 2 && placed < 12; y++) {
+      for (let x = 2; x < mapData.width - 2 && placed < 12; x++) {
+        const tile = mapData.tiles[y][x];
+        place(x, y, tile.terrain === 'forest' ? 'tree' : 'rock');
+      }
+    }
+  }
 
   function findBestStart(tiles, width, height, targetX, targetY, avoid = null) {
     let best = { x: targetX, y: targetY, score: -9999 };

@@ -200,7 +200,7 @@ window.MiniCiv = window.MiniCiv || {};
             const terOk = imp.terrains.includes(tile.terrain);
             const ownOk = tile.owner === 'player';
             const freeOk = !tile.cityId && tile.improvement !== imp.id
-              && !tile.buildingId && !tile.constructionId;
+              && !tile.buildingId && !tile.constructionId && !tile.obstacle;
             const goldOk = game.factions.player.gold >= imp.costGold;
             const canBuild = unit.moves > 0 && terOk && ownOk && freeOk && goldOk;
             let meta = `${imp.costGold}🪙`;
@@ -379,6 +379,10 @@ window.MiniCiv = window.MiniCiv || {};
 
     const extra = [];
     if (tile.resource) extra.push(`${MiniCiv.RESOURCES[tile.resource].icon} ${MiniCiv.RESOURCES[tile.resource].name}`);
+    if (tile.obstacle) {
+      const obstacle = MiniCiv.OBSTACLES[tile.obstacle];
+      extra.push(`${obstacle.icon} ${obstacle.name} · blocks movement`);
+    }
     if (tile.improvement) extra.push(`${MiniCiv.IMPROVEMENTS[tile.improvement].icon} ${MiniCiv.IMPROVEMENTS[tile.improvement].name}`);
     if (tile.buildingId) extra.push(`${MiniCiv.BUILDINGS[tile.buildingId].icon} ${MiniCiv.BUILDINGS[tile.buildingId].name}`);
     if (tile.constructionId) extra.push(`🏗️ Building ${MiniCiv.BUILDINGS[tile.constructionId].name}`);
@@ -527,7 +531,9 @@ window.MiniCiv = window.MiniCiv || {};
     $('top-hud').classList.remove('hidden');
     $('bottom-right').classList.remove('hidden');
     updateUI();
-    showToast('Welcome! Select your units to explore or click your capital to build.');
+    showToast(mapSize === 'level1'
+      ? 'Level 1: Frontier. Route around trees and boulders, collect supplies, and defeat the Crimson Empire.'
+      : 'Welcome! Select your units to explore or click your capital to build.');
   }
 
   $('btn-start').addEventListener('click', startNewGame);

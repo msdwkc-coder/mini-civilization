@@ -59,7 +59,8 @@ window.MiniCiv = window.MiniCiv || {};
     }
 
     reset(mapSizeKey = 'medium', difficulty = 'normal') {
-      const size = MiniCiv.MAP_SIZES[mapSizeKey] || MiniCiv.MAP_SIZES.medium;
+      const isLevelOne = mapSizeKey === 'level1';
+      const size = isLevelOne ? MiniCiv.MAP_SIZES.small : (MiniCiv.MAP_SIZES[mapSizeKey] || MiniCiv.MAP_SIZES.medium);
       this.mapSizeKey = mapSizeKey;
       this.difficulty = difficulty;
       this.nextId = 1;
@@ -68,7 +69,9 @@ window.MiniCiv = window.MiniCiv || {};
       this.winner = null;
       this.winReason = '';
 
-      const mapData = MiniCiv.generateMap(size.w, size.h);
+      const mapData = isLevelOne
+        ? MiniCiv.generateLevelOneMap()
+        : MiniCiv.generateMap(size.w, size.h);
       this.width = mapData.width;
       this.height = mapData.height;
       this.tiles = mapData.tiles;
@@ -132,6 +135,7 @@ window.MiniCiv = window.MiniCiv || {};
         && tile.owner === city.owner
         && tile.cityId === city.id
         && MiniCiv.TERRAIN[tile.terrain].passable
+        && !tile.obstacle
         && !this.getCityAt(x, y)
         && !this.getUnitAt(x, y)
         && !tile.resource
@@ -316,7 +320,7 @@ window.MiniCiv = window.MiniCiv || {};
         const nx = cx + dx;
         const ny = cy + dy;
         const t = this.getTile(nx, ny);
-        if (!t || !MiniCiv.TERRAIN[t.terrain].passable) continue;
+        if (!t || !MiniCiv.TERRAIN[t.terrain].passable || t.obstacle) continue;
         if (this.getUnitAt(nx, ny)) continue;
         // Avoid placing non-garrison directly on empty spots if capital wants adjacent units
         if (dx === 0 && dy === 0 && this.getCityAt(nx, ny)) continue;
@@ -327,7 +331,7 @@ window.MiniCiv = window.MiniCiv || {};
 
     canFoundCityAt(x, y, owner) {
       const t = this.getTile(x, y);
-      if (!t || !MiniCiv.TERRAIN[t.terrain].passable) return false;
+      if (!t || !MiniCiv.TERRAIN[t.terrain].passable || t.obstacle) return false;
       if (t.buildingId || t.constructionId) return false;
       if (this.getCityAt(x, y)) return false;
       // Cannot settle within 2 tiles (distance < 3) of another city
@@ -413,7 +417,7 @@ window.MiniCiv = window.MiniCiv || {};
 
       const owned = this.getCityTiles(city);
       for (const t of owned) {
-        if (t.x === city.x && t.y === city.y) continue;
+        if ((t.x === city.x && t.y === city.y) || t.obstacle) continue;
         const yld = MiniCiv.getTileYield(t, faction.techs);
         food += yld.food;
         prod += yld.prod;
@@ -531,7 +535,7 @@ window.MiniCiv = window.MiniCiv || {};
             const tile = this.getTile(nx, ny);
             if (!tile) continue;
             const ter = MiniCiv.TERRAIN[tile.terrain];
-            if (!ter.passable) continue;
+            if (!ter.passable || tile.obstacle) continue;
             const occUnit = this.getUnitAt(nx, ny);
             if (occUnit) continue;
             const occCity = this.getCityAt(nx, ny);
@@ -659,6 +663,8 @@ window.MiniCiv = window.MiniCiv || {};
     }
 
     moveUnit(unit, x, y, cost) {
+      const destination = this.getTile(x, y);
+      if (!destination || !MiniCiv.TERRAIN[destination.terrain].passable || destination.obstacle) return false;
       unit.x = x;
       unit.y = y;
       unit.moves = Math.max(0, unit.moves - cost);
@@ -666,6 +672,7 @@ window.MiniCiv = window.MiniCiv || {};
       if (unit.owner === 'player') {
         this.sfx.move();
       }
+      return true;
     }
 
     performAttack(attacker, tx, ty) {
@@ -793,7 +800,7 @@ window.MiniCiv = window.MiniCiv || {};
       const imp = MiniCiv.IMPROVEMENTS[impId];
       const faction = this.factions.player;
       if (!tile || !imp) return;
-      if (tile.buildingId || tile.constructionId) return;
+      if (tile.obstacle || tile.buildingId || tile.constructionId) return;
       if (tile.owner !== 'player') {
         this.toast('Move Builder onto your own territory first.');
         return;
@@ -1181,7 +1188,7 @@ window.MiniCiv = window.MiniCiv || {};
         const nx = unit.x + dx;
         const ny = unit.y + dy;
         const t = this.getTile(nx, ny);
-        if (!t || !MiniCiv.TERRAIN[t.terrain].passable) continue;
+        if (!t || !MiniCiv.TERRAIN[t.terrain].passable || t.obstacle) continue;
         if (this.getUnitAt(nx, ny)) continue;
         const c = this.getCityAt(nx, ny);
         if (c && c.owner !== 'ai') continue;
@@ -1204,7 +1211,7 @@ window.MiniCiv = window.MiniCiv || {};
         const nx = unit.x + dx;
         const ny = unit.y + dy;
         const t = this.getTile(nx, ny);
-        if (!t || !MiniCiv.TERRAIN[t.terrain].passable) continue;
+        if (!t || !MiniCiv.TERRAIN[t.terrain].passable || t.obstacle) continue;
         if (this.getUnitAt(nx, ny) || this.getCityAt(nx, ny)) continue;
         const d = Math.hypot(fx - nx, fy - ny);
         if (d > bestDist) {

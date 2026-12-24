@@ -10,6 +10,11 @@ MiniCiv.MAP_SIZES = {
 
 MiniCiv.SCORE_VICTORY = 200;
 
+MiniCiv.OBSTACLES = {
+  tree: { id: 'tree', name: 'Dense Trees', icon: '🌲' },
+  rock: { id: 'rock', name: 'Boulder', icon: '🪨' },
+};
+
 MiniCiv.FACTIONS = {
   player: {
     id: 'player',
