@@ -62,7 +62,7 @@ window.MiniCiv = window.MiniCiv || {};
             this.drawUnexplored(ctx, x * ts, y * ts, ts, tile.decorSeed);
             continue;
           }
-          this.drawTile(ctx, tile, x * ts, y * ts, ts);
+          this.drawTile(ctx, tile, x * ts, y * ts, ts, game);
         }
       }
 
@@ -201,12 +201,17 @@ window.MiniCiv = window.MiniCiv || {};
       }
     }
 
-    drawTile(ctx, tile, px, py, ts) {
+    drawTile(ctx, tile, px, py, ts, game) {
       const ter = MiniCiv.TERRAIN[tile.terrain];
       ctx.fillStyle = ter.color;
       ctx.fillRect(px, py, ts, ts);
 
       const s = tile.decorSeed;
+      const random = index => {
+        const value = Math.sin((s + 1) * 127.1 + index * 311.7) * 43758.5453;
+        return value - Math.floor(value);
+      };
+
       if (tile.terrain === 'deepWater' || tile.terrain === 'water') {
         const waveShift = Math.sin(this.time * 1.7 + tile.x * 0.9 + tile.y * 0.6) * 4;
         ctx.strokeStyle = ter.accent;
@@ -218,25 +223,55 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.quadraticCurveTo(px + 32 - waveShift, py + ts * 0.62, px + 44 - waveShift, py + ts * 0.68);
         ctx.stroke();
       } else if (tile.terrain === 'grass' || tile.terrain === 'plains') {
-        ctx.fillStyle = ter.accent;
-        for (let i = 0; i < 3; i++) {
-          const gx = px + 14 + ((s * 97 + i * 19) % 36);
-          const gy = py + 14 + ((s * 53 + i * 21) % 36);
-          ctx.fillRect(gx, gy, 3, 7);
-          ctx.fillRect(gx + 4, gy + 2, 2, 5);
+        for (let i = 0; i < 7; i++) {
+          const gx = px + 7 + random(i * 2) * 50;
+          const gy = py + 8 + random(i * 2 + 1) * 46;
+          ctx.strokeStyle = i % 3 === 0 ? ter.accent : 'rgba(207, 220, 129, 0.42)';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(gx, gy + 3);
+          ctx.lineTo(gx - 1.5, gy - 2);
+          ctx.moveTo(gx, gy + 3);
+          ctx.lineTo(gx + 2, gy - 1);
+          ctx.stroke();
+
+          if (tile.terrain === 'grass' && random(i + 19) > 0.82) {
+            ctx.fillStyle = '#f1d78d';
+            ctx.beginPath();
+            ctx.arc(gx + 2, gy - 2, 1.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
       } else if (tile.terrain === 'forest') {
-        const trees = [[18, 22], [44, 24], [30, 38], [16, 48], [46, 47]];
-        for (const [tx, ty] of trees) {
-          ctx.fillStyle = '#573b26';
-          ctx.fillRect(px + tx - 2, py + ty + 2, 4, 8);
-          ctx.fillStyle = '#254a24';
+        const trees = [];
+        for (let i = 0; i < 5; i++) {
+          trees.push({
+            x: px + 10 + random(i * 3) * 44,
+            y: py + 15 + random(i * 3 + 1) * 37,
+            size: 7 + random(i * 3 + 2) * 3,
+          });
+        }
+        trees.sort((a, b) => a.y - b.y);
+        for (const tree of trees) {
+          const { x, y, size } = tree;
+          ctx.fillStyle = 'rgba(17, 36, 24, 0.24)';
           ctx.beginPath();
-          ctx.arc(px + tx, py + ty - 1, 10, 0, Math.PI * 2);
+          ctx.ellipse(x + 2, y + size, size * 0.9, size * 0.4, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = '#386b33';
+
+          ctx.fillStyle = '#62462e';
+          ctx.fillRect(x - 1.5, y, 3, size);
+          ctx.fillStyle = random(y) > 0.5 ? '#254a2b' : '#2b5430';
           ctx.beginPath();
-          ctx.arc(px + tx - 2, py + ty - 4, 6.5, 0, Math.PI * 2);
+          ctx.arc(x, y - size * 0.35, size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#44783b';
+          ctx.beginPath();
+          ctx.arc(x - size * 0.25, y - size * 0.55, size * 0.62, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'rgba(173, 202, 105, 0.22)';
+          ctx.beginPath();
+          ctx.arc(x - size * 0.35, y - size * 0.72, size * 0.28, 0, Math.PI * 2);
           ctx.fill();
         }
       } else if (tile.terrain === 'hills') {
@@ -252,6 +287,8 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.moveTo(px + 14, py + 42);
         ctx.quadraticCurveTo(px + 24, py + 26, px + 32, py + 42);
         ctx.fill();
+        this.drawBoulder(ctx, px + 18 + random(30) * 23, py + 39 + random(31) * 11, 5 + random(32) * 3);
+        this.drawBoulder(ctx, px + 39 + random(33) * 12, py + 48 + random(34) * 6, 3.5);
       } else if (tile.terrain === 'mountain') {
         // Shadow side
         ctx.fillStyle = '#565d66';
@@ -279,6 +316,43 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.lineTo(px + 41, py + 25);
         ctx.closePath();
         ctx.fill();
+
+        ctx.strokeStyle = 'rgba(53, 59, 66, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(px + 25, py + 33);
+        ctx.lineTo(px + 20, py + 42);
+        ctx.moveTo(px + 39, py + 36);
+        ctx.lineTo(px + 44, py + 45);
+        ctx.stroke();
+        this.drawBoulder(ctx, px + 13, py + 51, 4);
+      }
+
+      if (MiniCiv.TERRAIN[tile.terrain].passable) {
+        const north = game.getTile(tile.x, tile.y - 1);
+        const south = game.getTile(tile.x, tile.y + 1);
+        const west = game.getTile(tile.x - 1, tile.y);
+        const east = game.getTile(tile.x + 1, tile.y);
+        ctx.strokeStyle = 'rgba(240, 218, 157, 0.48)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        if (north && (north.terrain === 'water' || north.terrain === 'deepWater')) {
+          ctx.moveTo(px + 2, py + 2);
+          ctx.lineTo(px + ts - 2, py + 2);
+        }
+        if (south && (south.terrain === 'water' || south.terrain === 'deepWater')) {
+          ctx.moveTo(px + 2, py + ts - 2);
+          ctx.lineTo(px + ts - 2, py + ts - 2);
+        }
+        if (west && (west.terrain === 'water' || west.terrain === 'deepWater')) {
+          ctx.moveTo(px + 2, py + 2);
+          ctx.lineTo(px + 2, py + ts - 2);
+        }
+        if (east && (east.terrain === 'water' || east.terrain === 'deepWater')) {
+          ctx.moveTo(px + ts - 2, py + 2);
+          ctx.lineTo(px + ts - 2, py + ts - 2);
+        }
+        ctx.stroke();
       }
 
       // Resource badge (corner pill)
@@ -311,6 +385,32 @@ window.MiniCiv = window.MiniCiv || {};
       }
     }
 
+    drawBoulder(ctx, x, y, size) {
+      ctx.fillStyle = 'rgba(32, 38, 40, 0.24)';
+      ctx.beginPath();
+      ctx.ellipse(x + 2, y + size * 0.55, size * 1.2, size * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#737970';
+      ctx.beginPath();
+      ctx.moveTo(x - size, y + size * 0.3);
+      ctx.lineTo(x - size * 0.55, y - size * 0.65);
+      ctx.lineTo(x + size * 0.2, y - size);
+      ctx.lineTo(x + size, y - size * 0.2);
+      ctx.lineTo(x + size * 0.75, y + size * 0.55);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = 'rgba(224, 224, 205, 0.48)';
+      ctx.beginPath();
+      ctx.moveTo(x - size * 0.55, y - size * 0.55);
+      ctx.lineTo(x + size * 0.2, y - size);
+      ctx.lineTo(x + size * 0.05, y - size * 0.1);
+      ctx.lineTo(x - size * 0.75, y + size * 0.15);
+      ctx.closePath();
+      ctx.fill();
+    }
+
     drawCity(ctx, game, city, ts) {
       const px = city.x * ts;
       const py = city.y * ts;
@@ -318,42 +418,58 @@ window.MiniCiv = window.MiniCiv || {};
       const cy = py + ts / 2;
       const fac = MiniCiv.FACTIONS[city.owner];
 
+      // Dirt lanes meet at the central square and connect the settlement to its edges.
+      ctx.fillStyle = 'rgba(70, 60, 42, 0.42)';
+      ctx.fillRect(px, cy - 3, ts, 7);
+      ctx.fillRect(cx - 3, py, 7, ts);
+      ctx.fillStyle = 'rgba(203, 179, 126, 0.82)';
+      ctx.fillRect(px, cy - 2, ts, 4);
+      ctx.fillRect(cx - 2, py, 4, ts);
+
+      ctx.fillStyle = '#c9b47d';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(92, 75, 48, 0.6)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
       // Stone wall ring if constructed
       if (city.buildings.has('walls')) {
         ctx.strokeStyle = '#d4d0c5';
-        ctx.lineWidth = 4;
-        ctx.strokeRect(px + 6, py + 6, ts - 12, ts - 12);
+        ctx.lineWidth = 3;
+        ctx.setLineDash([6, 3]);
+        ctx.strokeRect(px + 4, py + 4, ts - 8, ts - 8);
+        ctx.setLineDash([]);
       }
 
-      // City base
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + 12, 20, 9, 0, 0, Math.PI * 2);
-      ctx.fill();
+      const houses = [
+        [cx - 23, cy - 19, 13, 13],
+        [cx + 10, cy - 19, 13, 13],
+        [cx - 23, cy + 5, 13, 13],
+        [cx + 10, cy + 5, 13, 13],
+      ];
+      const buildingTypes = ['granary', 'workshop', 'market', 'library'];
+      const visibleHouses = Math.min(houses.length, Math.max(2, city.pop + 1));
+      for (let i = 0; i < houses.length; i++) {
+        const buildingIsBuilt = city.buildings.has(buildingTypes[i]);
+        if (i >= visibleHouses && !buildingIsBuilt) continue;
+        const type = buildingIsBuilt ? buildingTypes[i] : 'house';
+        this.drawSettlementBuilding(ctx, ...houses[i], fac.color, '#e8dfd1', type);
+      }
 
-      // Town buildings
-      ctx.fillStyle = '#e8dfd1';
-      ctx.fillRect(cx - 14, cy - 2, 12, 14);
-      ctx.fillRect(cx + 2, cy - 5, 13, 17);
-      ctx.fillRect(cx - 7, cy - 12, 14, 24);
-
-      // Faction-colored roofs
-      ctx.fillStyle = fac.color;
-      ctx.beginPath();
-      ctx.moveTo(cx - 16, cy - 2);
-      ctx.lineTo(cx - 8, cy - 10);
-      ctx.lineTo(cx, cy - 2);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx, cy - 5);
-      ctx.lineTo(cx + 8.5, cy - 14);
-      ctx.lineTo(cx + 17, cy - 5);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(cx - 9, cy - 12);
-      ctx.lineTo(cx, cy - 22);
-      ctx.lineTo(cx + 9, cy - 12);
-      ctx.fill();
+      // Central hall anchors the settlement and grows taller for the capital.
+      this.drawSettlementBuilding(
+        ctx,
+        cx - 8,
+        cy - (city.isCapital ? 15 : 12),
+        16,
+        city.isCapital ? 24 : 20,
+        fac.color,
+        '#eee5d5',
+      );
+      ctx.fillStyle = '#745637';
+      ctx.fillRect(cx - 2, cy + 3, 4, 8);
 
       // Capital star
       if (city.isCapital) {
@@ -403,6 +519,74 @@ window.MiniCiv = window.MiniCiv || {};
         ctx.fillRect(bx, by - 6, bw, 4);
         ctx.fillStyle = pct > 0.5 ? '#58c07a' : (pct > 0.25 ? '#f0c45c' : '#e05a52');
         ctx.fillRect(bx, by - 6, bw * pct, 4);
+      }
+    }
+
+    drawSettlementBuilding(ctx, x, y, w, h, roofColor, wallColor, type = 'house') {
+      ctx.fillStyle = 'rgba(17, 23, 24, 0.34)';
+      ctx.beginPath();
+      ctx.ellipse(x + w / 2 + 1, y + h, w * 0.58, 3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = wallColor;
+      ctx.fillRect(x + 1, y + h * 0.35, w - 2, h * 0.58);
+      if (type === 'granary') {
+        ctx.fillStyle = '#b79b68';
+        ctx.beginPath();
+        ctx.ellipse(x + w / 2, y + h * 0.38, w * 0.48, h * 0.3, 0, Math.PI, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#92784f';
+        ctx.fillRect(x + w * 0.28, y + h * 0.55, 1, h * 0.3);
+        ctx.fillRect(x + w * 0.7, y + h * 0.55, 1, h * 0.3);
+      } else {
+        ctx.fillStyle = roofColor;
+        ctx.beginPath();
+        ctx.moveTo(x - 1, y + h * 0.4);
+        ctx.lineTo(x + w / 2, y);
+        ctx.lineTo(x + w + 1, y + h * 0.4);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.beginPath();
+        ctx.moveTo(x + 1, y + h * 0.37);
+        ctx.lineTo(x + w / 2, y + 1);
+        ctx.lineTo(x + w / 2, y + h * 0.34);
+        ctx.closePath();
+        ctx.fill();
+
+        if (type === 'workshop') {
+          ctx.fillStyle = '#67584b';
+          ctx.fillRect(x + w * 0.69, y - 2, Math.max(2, w * 0.18), h * 0.4);
+          ctx.fillStyle = 'rgba(222, 222, 207, 0.58)';
+          ctx.beginPath();
+          ctx.arc(x + w * 0.8, y - 3, 2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (type === 'market') {
+          ctx.strokeStyle = '#f2d89a';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(x + w * 0.25, y + h * 0.47);
+          ctx.lineTo(x + w * 0.25, y + h * 0.62);
+          ctx.moveTo(x + w * 0.55, y + h * 0.47);
+          ctx.lineTo(x + w * 0.55, y + h * 0.62);
+          ctx.stroke();
+        } else if (type === 'library') {
+          ctx.fillStyle = '#b7d0cf';
+          ctx.fillRect(x + w * 0.39, y + h * 0.5, Math.max(2, w * 0.22), h * 0.23);
+          ctx.strokeStyle = '#6e5c46';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(x + w * 0.39, y + h * 0.5, Math.max(2, w * 0.22), h * 0.23);
+        }
+      }
+
+      if (type !== 'granary') {
+        ctx.fillStyle = '#72533a';
+        ctx.fillRect(x + w * 0.42, y + h * 0.62, Math.max(2, w * 0.18), h * 0.31);
+        if (type === 'house') {
+          ctx.fillStyle = '#b7d0cf';
+          ctx.fillRect(x + w * 0.16, y + h * 0.54, Math.max(2, w * 0.16), Math.max(2, h * 0.14));
+        }
       }
     }
 
